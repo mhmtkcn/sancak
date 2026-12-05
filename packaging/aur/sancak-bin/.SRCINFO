@@ -1,0 +1,17 @@
+pkgbase = sancak-bin
+	pkgdesc = Small announce-only BGP speaker for anycast services
+	pkgver = 1.1.0
+	pkgrel = 1
+	url = https://github.com/mhmtkcn/sancak
+	install = sancak.install
+	arch = x86_64
+	arch = aarch64
+	license = BSD-3-Clause
+	provides = sancak
+	conflicts = sancak
+	source_x86_64 = sancak-bin-1.1.0-x86_64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.1.0/sancak_1.1.0_linux_amd64.tar.gz
+	sha256sums_x86_64 = 6489f5f2b8ca4a267eabbaf4810716a37b4db1296700c773a191f4a2196f38cf
+	source_aarch64 = sancak-bin-1.1.0-aarch64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.1.0/sancak_1.1.0_linux_arm64.tar.gz
+	sha256sums_aarch64 = db66ab3a8c830ac96b65049ffd5e6625deaa276dbf4613857a11ab8055c3fc5d
+
+pkgname = sancak-bin

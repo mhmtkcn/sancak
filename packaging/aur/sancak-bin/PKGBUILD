@@ -1,0 +1,29 @@
+# Maintainer: Mehmet Akcin <mhmtkcn at users dot noreply dot github dot com>
+pkgname=sancak-bin
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Small announce-only BGP speaker for anycast services"
+arch=('x86_64' 'aarch64')
+url="https://github.com/mhmtkcn/sancak"
+license=('BSD-3-Clause')
+provides=('sancak')
+conflicts=('sancak')
+install=sancak.install
+source_x86_64=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/sancak_${pkgver}_linux_amd64.tar.gz")
+source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/sancak_${pkgver}_linux_arm64.tar.gz")
+sha256sums_x86_64=('6489f5f2b8ca4a267eabbaf4810716a37b4db1296700c773a191f4a2196f38cf')
+sha256sums_aarch64=('db66ab3a8c830ac96b65049ffd5e6625deaa276dbf4613857a11ab8055c3fc5d')
+
+package() {
+  install -Dm755 sancak "$pkgdir/usr/bin/sancak"
+  install -Dm644 man/sancak.8 "$pkgdir/usr/share/man/man8/sancak.8"
+  sed 's|/usr/local/bin/|/usr/bin/|g' sancak.service > sancak.service.packaged
+  install -Dm644 sancak.service.packaged "$pkgdir/usr/lib/systemd/system/sancak.service"
+  echo 'u sancak - "Sancak BGP speaker" - -' > sancak.sysusers
+  install -Dm644 sancak.sysusers "$pkgdir/usr/lib/sysusers.d/sancak.conf"
+  install -Dm644 sancak.conf.example "$pkgdir/usr/share/doc/$pkgname/examples/sancak.conf"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
+  install -dm750 "$pkgdir/etc/sancak"
+}

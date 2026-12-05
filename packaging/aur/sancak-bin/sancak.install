@@ -1,0 +1,10 @@
+post_install() {
+  chgrp sancak /etc/sancak 2>/dev/null || true
+  echo "Write /etc/sancak/sancak.conf (example in /usr/share/doc/sancak-bin/examples),"
+  echo "chown root:sancak it, chmod 640 it, run 'sancak -check', then:"
+  echo "  systemctl enable --now sancak"
+}
+
+post_upgrade() {
+  chgrp sancak /etc/sancak 2>/dev/null || true
+}
