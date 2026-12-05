@@ -4,18 +4,20 @@ All notable changes to Sancak are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-12-05
+## [1.0.0] - 2026-12-05
 
-First release.
+First public release.
 
 ### Added
 - Announce-only BGP speaker: BGP-4, 4-byte AS numbers, multiprotocol IPv4 and IPv6 unicast, route refresh, eBGP and iBGP
 - Health checks per prefix (dns, ntp, tcp) with rise and fall counts
 - Drain file and graceful shutdown with the GRACEFUL_SHUTDOWN community (RFC 8326) and a shutdown reason (RFC 8203)
 - AS path prepending, MED, standard and large communities
-- TCP-MD5 passwords (RFC 2385) and TTL security (GTSM, RFC 5082)
-- Outbound sessions only; every received route is ignored
-- Optional `accept-default`: installs a default route from a neighbor, only with the neighbor as next hop, never over a route it did not create
-- Zero-capability systemd unit with the configuration passed as a credential, man page, and .deb and .rpm packages
+- TCP-MD5 (RFC 2385) and TCP-AO (RFC 5925, Linux 6.7+) session authentication; TTL security (GTSM, RFC 5082)
+- Live reload (`systemctl reload`, SIGHUP): unchanged sessions stay up; removed prefixes and neighbors are drained first
+- Graceful restart (RFC 4724) as restarting speaker (SIGUSR2) and as helper for neighbors' default routes; End-of-RIB on every session
+- BFD (RFC 5880, 5881, 5883), single-hop and multihop, closing the BGP session with Cease 6/10 when it goes down
+- Default route from each neighbor (on by default, `accept-default no` to turn off): installed only with the neighbor as next hop, never over a route it did not create; ECMP across neighbors with `multipath yes`
+- Systemd unit running as the `sancak` user with two capabilities, man page, and .deb and .rpm packages
 
-[0.1.0]: https://github.com/mhmtkcn/sancak/releases/tag/v0.1.0
+[1.0.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.0.0

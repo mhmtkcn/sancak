@@ -1,5 +1,6 @@
-# Sancak configuration example. Copy to /etc/sancak/sancak.conf and
-# chmod 600 it if it contains passwords.
+# Sancak configuration example. Copy to /etc/sancak/sancak.conf, then
+#   chown root:sancak /etc/sancak/sancak.conf && chmod 640 /etc/sancak/sancak.conf
+# Apply changes with: systemctl reload sancak
 #
 # This host runs DNS and NTP on anycast addresses bound to its loopback
 # interface, and announces them to two upstream routers.
@@ -21,6 +22,13 @@ fall 3
 drain-file /etc/sancak/drain
 shutdown-delay 10s
 
+# Restart without the routers dropping our routes (systemctl kill -s USR2
+# sancak), for up to this many seconds.
+graceful-restart 120
+
+# Several neighbors' default routes become one ECMP route.
+multipath yes
+
 neighbor 192.0.2.1 {
     remote-as 64500
     description "edge router 1"
@@ -28,6 +36,19 @@ neighbor 192.0.2.1 {
     password "change-me"        # TCP-MD5 (RFC 2385)
     ttl-security yes            # GTSM (RFC 5082): drop packets from further away
     hold-time 90
+    bfd yes                     # notice a dead link in under a second
+}
+
+neighbor 192.0.2.2 {
+    remote-as 64500
+    description "edge router 2"
+    local-address 192.0.2.10
+    tcp-ao-key "change-me-too"  # TCP-AO (RFC 5925), Linux 6.7+
+    tcp-ao-algorithm aes-128-cmac
+    tcp-ao-id 1
+    ttl-security yes
+    bfd yes
+    bfd-interval 100ms
 }
 
 neighbor 2001:db8::1 {
@@ -37,15 +58,14 @@ neighbor 2001:db8::1 {
     ttl-security yes
 }
 
-# Optional: accept a default route from this neighbor and nothing else.
-# It is installed only if its next hop is the neighbor itself, in the table
-# and metric given here, and removed when the session goes down. Needs
-# CAP_NET_ADMIN (see README).
+# Every neighbor may send a default route, which is installed in the kernel
+# only if its next hop is the neighbor itself, with its own metric (20, 21...
+# unless default-metric is set), and removed when the session goes down.
+# Keep your static default route at a higher metric, such as 1000, as the
+# fallback. To ignore a neighbor's default route:
 # neighbor 192.0.2.5 {
 #     remote-as 64500
-#     accept-default yes
-#     default-table 254        # main
-#     default-metric 20        # keep your static fallback at a higher metric
+#     accept-default no
 # }
 
 # Anycast DNS: announced while the local DNS server answers.

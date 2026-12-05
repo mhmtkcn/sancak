@@ -1,9 +1,10 @@
-.TH SANCAK 8 "2026-12-05" "Sancak 0.1.0" "System Administration"
+.TH SANCAK 8 "2026-12-05" "Sancak 1.0.0" "System Administration"
 .SH NAME
 sancak \- small announce-only BGP speaker for anycast services
 .SH SYNOPSIS
 .B sancak
 [\fB\-config\fR \fIfile\fR]
+[\fB\-state\-dir\fR \fIdir\fR]
 [\fB\-check\fR]
 .br
 .B sancak \-version
@@ -13,9 +14,10 @@ opens BGP sessions to the routers in its configuration and announces the
 prefixes of the services running on this host. Each prefix stays announced
 only while its health check passes, and is withdrawn when the check fails.
 .PP
-It never accepts routes. Every UPDATE received is ignored, except that a
-neighbor may optionally send a default route (see
+It accepts one route from its neighbors, a default route, and installs it in
+the kernel (see
 .BR accept\-default ).
+Every other route received is ignored.
 Sessions are always opened from this side; Sancak does not listen for
 connections.
 .SH OPTIONS
@@ -23,6 +25,11 @@ connections.
 .BI \-config " file"
 Configuration file. Default:
 .IR /etc/sancak/sancak.conf .
+.TP
+.BI \-state\-dir " dir"
+Where the graceful-restart marker is written on SIGUSR2 and read at
+startup. Default:
+.IR /run/sancak .
 .TP
 .B \-check
 Check the configuration, print a summary and exit.
@@ -60,7 +67,18 @@ While this file exists, every prefix is withdrawn.
 .TP
 .BI shutdown\-delay " duration"
 When draining or stopping, announce the prefixes with the graceful-shutdown
-community (65535:0) for this long before withdrawing them. Default: 0.
+community (65535:0) for this long before withdrawing them. Also used for
+prefixes and neighbors removed by a reload. Default: 0.
+.TP
+.BI graceful\-restart " seconds"
+Offer graceful restart (RFC 4724) with this restart time, 1 to 4095. Needed
+for SIGUSR2, and for keeping a neighbor's default route while that neighbor
+restarts. Default: off.
+.TP
+.BR multipath " yes|no"
+Neighbors whose default routes go to the same table get the same metric
+(20, unless set), and their default routes are installed as one ECMP route.
+Default: no.
 .SS neighbor \fIaddress\fP { ... }
 .TP
 .BI remote\-as " asn"
@@ -76,6 +94,37 @@ Neighbor's BGP port. Default: 179.
 .TP
 .BI password " text"
 TCP-MD5 password (RFC 2385), up to 80 characters.
+.TP
+.BI tcp\-ao\-key " text"
+TCP-AO key (RFC 5925), up to 80 bytes. Needs Linux 6.7 or later with
+CONFIG_TCP_AO. Not together with
+.BR password .
+.TP
+.BI tcp\-ao\-algorithm " name"
+.BR hmac\-sha1 " (default), " aes\-128\-cmac " or " hmac\-sha256 .
+.TP
+.BI tcp\-ao\-id " n"
+Send and receive key ID, 0 to 255. Default: 0.
+.TP
+.BI tcp\-ao\-recv\-id " n"
+Receive key ID, when it differs from the send ID.
+.TP
+.BR bfd " yes|no"
+Run a BFD session (RFC 5880) alongside the BGP session. When BFD goes from
+Up to Down, the BGP session is closed with Cease 6/10. Needs
+CAP_NET_BIND_SERVICE. Default: no.
+.TP
+.BI bfd\-interval " duration"
+Transmit and receive interval, 10ms to 1m. Default: 300ms.
+.TP
+.BI bfd\-multiplier " n"
+Missed packets before BFD declares the neighbor down. Default: 3.
+.TP
+.BR bfd\-multihop " yes|no"
+Single-hop (RFC 5881, port 3784, TTL 255 checked) or multihop (RFC 5883,
+port 4784). Default: single-hop for eBGP neighbors without
+.BR multihop ,
+multihop otherwise.
 .TP
 .BR ttl\-security " yes|no"
 Send packets with TTL 255 and drop any that arrive with less than 254
@@ -95,17 +144,19 @@ Also carry the IPv6 prefixes on this IPv4 session, with this next hop.
 Name used in the log.
 .TP
 .BR accept\-default " yes|no"
-Accept a default route from this neighbor and install it in the kernel. Only
-0.0.0.0/0 (IPv4 sessions) or ::/0 (IPv6 sessions) is accepted, and only with
-the neighbor's own address as next hop. The route is removed when the session
-goes down. Needs CAP_NET_ADMIN.
+Accept a default route from this neighbor and install it in the kernel.
+Default: yes. Only 0.0.0.0/0 (IPv4 sessions) or ::/0 (IPv6 sessions) is
+accepted, and only with the neighbor's own address as next hop. The route is
+removed when the session goes down. Needs CAP_NET_ADMIN.
 .TP
 .BI default\-table " n"
 Kernel routing table for the default route. Default: 254 (main).
 .TP
 .BI default\-metric " n"
-Metric of the default route. Default: 20. An existing route with the same
-table and metric is never replaced.
+Metric of the default route. Default: the lowest free metric from 20 up, so
+every neighbor gets its own. An existing route with the same table and metric
+is never replaced. A static default route with a lower metric takes
+precedence.
 .TP
 .BI default\-interface " name"
 Install the default route on this interface with the onlink flag.
@@ -136,21 +187,46 @@ Add this many extra copies of the local AS to the path (0 to 10).
 Multi-exit discriminator.
 .SH SIGNALS
 .TP
+.B SIGHUP
+Reload the configuration. A file with errors is refused. Prefixes and their
+settings change at once; removed prefixes are drained for
+.BR shutdown\-delay .
+Neighbors that changed are drained and reconnected; removed ones are
+drained and closed. Changes to
+.BR local\-as ,
+.BR router\-id ,
+.B graceful\-restart
+or
+.B multipath
+need a restart.
+.TP
+.B SIGUSR2
+Graceful restart: write the marker, send BFD AdminDown, drop the sessions
+without a notification and exit with status 75. Neighbors keep the routes
+for the restart time, and kernel default routes stay. The next start sends
+the restart bit, waits for its health checks, then sends End-of-RIB.
+Without
+.BR graceful\-restart ,
+the same as SIGTERM.
+.TP
 .B SIGTERM
 Drain (with
 .BR shutdown\-delay ),
 close every session with an administrative-shutdown notification, and exit.
 .TP
 .B SIGUSR1
-Log the state of every session and prefix.
+Log the state of every session, BFD session and prefix.
 .SH FILES
 .TP
 .I /etc/sancak/sancak.conf
-Configuration. Make it mode 600 if it contains passwords.
+Configuration. Owned by root, group sancak, mode 640.
+.TP
+.I /run/sancak/graceful\-restart
+Present between a SIGUSR2 exit and the next start.
 .SH LIMITATIONS
-Does not learn or pass on routes, listen for sessions, reload its
-configuration, or support ADD-PATH, graceful restart, BFD or TCP-AO.
-Linux only.
+Does not learn or pass on routes other than the default route, listen for
+BGP sessions, announce different prefixes to different neighbors, or
+support ADD-PATH, BFD echo, demand mode or authentication. Linux only.
 .SH EXAMPLES
 .RS
 .nf

@@ -121,7 +121,9 @@ class FakePeer:
                 threading.Thread(target=self.ka, args=(s,), daemon=True).start()
             while True:
                 t, body = self.read(s)
-                if t == 2:
+                if t == 2 and body == bytes(4):
+                    self.log('eor')
+                elif t == 2:
                     u = parse_update(body)
                     with self.lock:
                         for p in u['withdraw']:
@@ -199,7 +201,8 @@ def wait(pred, timeout):
 ALL = {'198.51.100.0/24', '2001:db8:53::/48', '203.0.113.0/24', '192.0.2.0/24'}
 fp = FakePeer()
 logf = open(os.path.join(T, 'sancak.log'), 'w')
-sk = subprocess.Popen([SANCAK, '-config', os.path.join(T, 'sancak.conf')], stdout=logf, stderr=logf)
+SK = [SANCAK, '-config', os.path.join(T, 'sancak.conf'), '-state-dir', T]
+sk = subprocess.Popen(SK, stdout=logf, stderr=logf)
 
 # --- announcements and their attributes
 ok('all four prefixes announced to the scripted peer', wait(lambda: set(fp.snapshot()) == ALL, 20))
@@ -213,6 +216,9 @@ a = rib.get('203.0.113.0/24', {})
 ok('prepend 2 and MED 50', a.get('aspath') == [64512] * 3 and a.get('med') == 50)
 a = rib.get('2001:db8:53::/48', {})
 ok('IPv6 over MP-BGP with the configured next hop', a.get('mp_nexthop') == '2001:db8:ffff::1' and a.get('aspath') == [64512])
+ok('End-of-RIB follows the first announcements', wait(lambda: fp.since(0, 'eor'), 5))
+gr = bytes([64, 10, 0, 30, 0, 1, 1, 0x80, 0, 2, 1, 0x80])
+ok('OPEN offers graceful restart: 30s, IPv4 and IPv6 with forwarding kept', gr in op[3])
 ok('static prefix has no extra attributes', 'communities' not in rib.get('192.0.2.0/24', {'communities': 1}))
 
 # --- the real daemons
@@ -230,15 +236,15 @@ ok('OpenBGPD sees the prepended path', '64512 64512 64512' in bgpd)
 def slog():
     return open(os.path.join(T, 'sancak.log')).read()
 ok('stale default route from an earlier run removed at startup',
-   wait(lambda: 'left by an earlier run' in slog(), 5) and '10.250.0.9' not in table100())
+   wait(lambda: 'left in table 100 metric 20 by an earlier run' in slog(), 5) and '10.250.0.9' not in table100())
 ok('BIRD default route accepted and handed to the kernel',
-   wait(lambda: 'neighbor 127.0.0.2 (bird): cannot install default route: invalid argument' in slog(), 10))
+   wait(lambda: 'cannot install default route (table 100 metric 20): invalid argument' in slog(), 10))
 # (the never-replace rule is tested against the kernel in main_test.go: here
 # the kernel rejects the loopback gateway before it looks for an existing route)
 fp.send(upd4(withdraw=['0.0.0.0/0']))
 fp.send(upd4(announce=['0.0.0.0/0']))
 ok('scripted peer default accepted with next hop 127.0.0.4',
-   wait(lambda: 'neighbor 127.0.0.4 (fakepeer): cannot install default route: invalid argument' in slog(), 3))
+   wait(lambda: 'cannot install default route (table 100 metric 30): invalid argument' in slog(), 3))
 time.sleep(0.5)
 n0 = slog().count('cannot install')
 fp.send(upd4(announce=['10.0.0.0/8', '0.0.0.0/0'], nh='6.6.6.6'))
@@ -311,10 +317,60 @@ ok('hold timer fired about 3 seconds after the session came up',
    any(2 <= n[0] - o[0] <= 5 for o in fp.since(t0, 'open') for n in fp.since(t0, 'notification') if n[2] == 4))
 fp.hold, fp.keepalives = 90, True
 
-# --- still alive, then graceful stop
-ok('process survived every test', sk.poll() is None)
 c = fp.conns
 ok('session recovers', wait(lambda: fp.conns > c and set(fp.snapshot()) == ALL, 200))
+
+# --- BFD with BIRD (multihop, 100ms x 3)
+def birdc(*a):
+    return subprocess.run(['birdc', '-s', os.path.join(T, 'bird.ctl')] + list(a), capture_output=True, text=True).stdout
+def bird_has_all():
+    out = birdc('show', 'route', 'protocol', 'sancak')
+    return all(p in out for p in ALL)
+ok('BFD session with BIRD is up', wait(lambda: 'Up' in birdc('show', 'bfd', 'sessions') and 'neighbor 127.0.0.2 (bird): BFD up' in slog(), 10))
+bpid = int(open(os.path.join(T, 'bird.pid')).read())
+os.kill(bpid, signal.SIGSTOP); t0 = time.time()
+ok('BIRD frozen: BFD notices within a second', wait(lambda: 'BFD down (control detection time expired)' in slog(), 3) and time.time() - t0 < 1.5)
+ok('and the BGP session is closed at once', wait(lambda: 'BFD session went down' in slog(), 2))
+os.kill(bpid, signal.SIGCONT)
+ok('BIRD back: BGP and BFD come up again', wait(lambda: slog().count('neighbor 127.0.0.2 (bird): BFD up') >= 2 and bird_has_all(), 60))
+
+# --- reload: add a prefix, drain a removed one, keep sessions up
+conf = os.path.join(T, 'sancak.conf'); orig = open(conf).read()
+c = fp.conns
+open(conf, 'w').write(orig.replace('announce 192.0.2.0/24', 'announce 192.0.2.128/25'))
+t0 = time.time(); sk.send_signal(signal.SIGHUP)
+NEW = ALL - {'192.0.2.0/24'} | {'192.0.2.128/25'}
+ok('SIGHUP: new prefix announced', wait(lambda: '192.0.2.128/25' in fp.snapshot(), 3))
+ok('removed prefix carries GRACEFUL_SHUTDOWN first', '65535:0' in fp.snapshot().get('192.0.2.0/24', {}).get('communities', []))
+ok('then withdrawn after the shutdown delay', wait(lambda: set(fp.snapshot()) == NEW, 6) and time.time() - t0 >= 2)
+ok('no session was reset by the reload', fp.conns == c and not fp.since(t0, 'notification'))
+open(conf, 'w').write(orig.replace('announce 192.0.2.0/24', 'announce 192.0.2.0/33'))
+sk.send_signal(signal.SIGHUP); time.sleep(1)
+ok('broken config on reload: rejected, still running', 'reload failed, keeping the running configuration' in slog() and sk.poll() is None and set(fp.snapshot()) == NEW)
+open(conf, 'w').write(orig.replace('hold-time 30', 'hold-time 31'))
+t0 = time.time(); sk.send_signal(signal.SIGHUP)
+ok('changed neighbor: drained, then Cease 6/6, then reconnected with the new settings',
+   wait(lambda: any(e[2] == 6 and e[3] == 6 for e in fp.since(t0, 'notification')), 6) and time.time() - t0 >= 2
+   and wait(lambda: fp.conns > c and set(fp.snapshot()) == ALL, 15))
+ok('the unchanged BIRD session stayed up', 'neighbor removed' not in slog() and bird_has_all())
+
+# --- graceful restart (SIGUSR2): neighbors keep the routes, nothing flaps
+t0 = time.time(); c = fp.conns
+sk.send_signal(signal.SIGUSR2)
+ok('SIGUSR2: exits with status 75', sk.wait(5) == 75)
+ok('no NOTIFICATION sent, the TCP session just closed', not fp.since(t0, 'notification'))
+time.sleep(1)
+out = birdc('show', 'route', 'protocol', 'sancak')
+ok('BIRD keeps every route while Sancak is away', bird_has_all())
+ok('BIRD holds the session in graceful restart', 'stale' in birdc('show', 'route', 'all', 'protocol', 'sancak').lower() or 'restart' in birdc('show', 'protocols', 'all', 'sancak').lower())
+sk = subprocess.Popen(SK, stdout=logf, stderr=logf)
+ok('restarted: OPEN has the restart bit', wait(lambda: fp.conns > c, 15) and bytes([64, 10, 0x80, 30]) in fp.since(t0, 'open')[-1][3])
+ok('graceful restart noticed at startup', 'graceful restart: keeping the kernel default routes' in slog())
+ok('routes and End-of-RIB sent again', wait(lambda: set(fp.snapshot()) == ALL and fp.since(t0, 'eor'), 15))
+ok('BIRD: session re-established with nothing lost', wait(lambda: 'Established' in birdc('show', 'protocols', 'sancak') and bird_has_all(), 20))
+
+# --- still alive, then graceful stop
+ok('process survived every test', sk.poll() is None)
 t0 = time.time(); sk.send_signal(signal.SIGTERM)
 ok('SIGTERM: graceful-shutdown community first',
    wait(lambda: fp.snapshot() and all('65535:0' in v.get('communities', []) for v in fp.snapshot().values()), 3))

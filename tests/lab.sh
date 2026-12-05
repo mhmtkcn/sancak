@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test lab for Sancak, all on loopback:
-#   BIRD 2       127.0.0.2:179  AS64500  (TCP-MD5 password)
+#   BIRD 2       127.0.0.2:179  AS64500  (TCP-MD5, multihop BFD, graceful restart)
 #   OpenBGPD     127.0.0.3:179  AS64501
 #   fake peer    127.0.0.4:1179 AS64502  (scripted by smoke.py)
 # Default routes accepted from BIRD and the fake peer are aimed at kernel table 100.
@@ -35,12 +35,15 @@ router id 127.0.0.2;
 log "$T/bird.log" all;
 protocol device {}
 protocol static defaults { ipv4; route 0.0.0.0/0 blackhole; }
+protocol bfd { multihop { min rx interval 100 ms; min tx interval 100 ms; multiplier 3; }; }
 protocol bgp sancak {
   local 127.0.0.2 as 64500;
   neighbor 127.0.0.1 as 64512;
   multihop;
   strict bind on;
   password "lab-secret";
+  bfd graceful;
+  graceful restart on;
   ipv4 { import all; export where net = 0.0.0.0/0; };
   ipv6 { import all; export none; };
 }
@@ -77,6 +80,7 @@ rise 2
 fall 2
 drain-file $T/drain
 shutdown-delay 2s
+graceful-restart 30
 
 neighbor 127.0.0.2 {
     remote-as 64500
@@ -85,7 +89,8 @@ neighbor 127.0.0.2 {
     multihop 2
     ipv6-next-hop 2001:db8:ffff::1
     description bird
-    accept-default yes
+    bfd yes
+    bfd-interval 100ms
     default-table 100
     default-metric 20
     default-interface lo
@@ -96,6 +101,7 @@ neighbor 127.0.0.3 {
     multihop 2
     ipv6-next-hop 2001:db8:ffff::1
     description openbgpd
+    accept-default no
 }
 neighbor 127.0.0.4 {
     remote-as 64502
@@ -104,7 +110,6 @@ neighbor 127.0.0.4 {
     hold-time 30
     ipv6-next-hop 2001:db8:ffff::1
     description fakepeer
-    accept-default yes
     default-table 100
     default-metric 30
     default-interface lo

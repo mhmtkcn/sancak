@@ -50,6 +50,8 @@ nfpms:
     contents:
       - src: packaging/sancak.service
         dst: /usr/lib/systemd/system/sancak.service
+      - src: packaging/sancak.sysusers
+        dst: /usr/lib/sysusers.d/sancak.conf
       - src: man/sancak.8
         dst: /usr/share/man/man8/sancak.8
       - src: LICENSE
@@ -63,15 +65,15 @@ nfpms:
       - dst: /etc/sancak
         type: dir
         file_info:
-          mode: 0755
+          mode: 0750
     scripts:
       postinstall: packaging/postinstall.sh
       postremove: packaging/postremove.sh
 
 release:
-  # Releases are published from the GitHub web page; this replaces the
-  # empty notes there with the header below and attaches the files.
-  mode: replace
+  # Releases are published from the GitHub web page; this appends the
+  # install notes below to the notes written there and attaches the files.
+  mode: append
   github:
     owner: mhmtkcn
     name: sancak
