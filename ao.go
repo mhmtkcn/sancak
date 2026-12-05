@@ -95,3 +95,43 @@ func setAO(fd int, n *neighbor) error {
 	}
 	return e
 }
+
+// kernelHasAO reports whether this kernel can do TCP-AO, by installing a
+// key on a throwaway socket.
+func kernelHasAO() bool {
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		return false
+	}
+	defer syscall.Close(fd)
+	b, err := tcpAOAdd(netip.MustParseAddr("192.0.2.1"), "hmac-sha256", 1, 1, "probe")
+	if err != nil {
+		return false
+	}
+	_, _, e := syscall.Syscall6(syscall.SYS_SETSOCKOPT, uintptr(fd), syscall.IPPROTO_TCP, tcpAOAddKey,
+		uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0)
+	return e != syscall.ENOPROTOOPT
+}
+
+// md5Advice warns about neighbors still on TCP-MD5. MD5 is broken as a
+// hash, RFC 2385 has no key rollover, and TCP-AO replaces it. The advice
+// depends on whether this kernel could do TCP-AO today.
+func md5Advice(cfg *config, haveAO bool) []string {
+	var out []string
+	for _, n := range cfg.neighbors {
+		if n.password == "" {
+			continue
+		}
+		msg := fmt.Sprintf("neighbor %s uses TCP-MD5 (RFC 2385), which is obsolete: MD5 is broken and keys cannot be rolled without a reset.", n.addr)
+		if haveAO {
+			msg += " This kernel supports TCP-AO: replace password with tcp-ao-key once the peer is ready (see TCP-AO in the README)"
+		} else {
+			msg += " Move to TCP-AO (tcp-ao-key) when this host runs Linux 6.7 or later with CONFIG_TCP_AO"
+		}
+		if len(n.password) < 16 {
+			msg += "; meanwhile, use a password of at least 16 characters"
+		}
+		out = append(out, msg)
+	}
+	return out
+}

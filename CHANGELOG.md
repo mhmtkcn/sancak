@@ -4,6 +4,15 @@ All notable changes to Sancak are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-05
+
+### Added
+- A warning for every neighbor still on TCP-MD5, at startup and on reload. It says whether this kernel could do TCP-AO already, and asks for a longer password while MD5 stays
+- README: what post-quantum means for BGP sessions (symmetric keys, so TCP-AO is already fine) and where it doesn't reach (RPKI)
+
+### Changed
+- Needs Go 1.25
+
 ## [1.1.0] - 2026-12-05
 
 ### Added
@@ -27,5 +36,6 @@ First public release.
 - Build provenance attestations for every release file, checkable with `gh attestation verify` (#1)
 - Systemd unit running as the `sancak` user with two capabilities, man page, and .deb and .rpm packages
 
+[1.2.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.2.0
 [1.1.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.1.0
 [1.0.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.0.0

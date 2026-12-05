@@ -91,6 +91,11 @@ func loadConfig(path string) (*config, error) {
 			break
 		}
 	}
+	if adv := md5Advice(cfg, kernelHasAO()); len(adv) > 0 {
+		for _, a := range adv {
+			log.Printf("warning: %s", a)
+		}
+	}
 	return cfg, nil
 }
 

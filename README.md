@@ -226,6 +226,23 @@ session fails with a message that says so. Use it instead of `password`,
 not with it. Sancak sets one key per neighbor; key rollover means a reload,
 which reconnects that session.
 
+Neighbors still on `password` (TCP-MD5) get a warning at startup and on
+every reload. MD5 is broken as a hash and RFC 2385 cannot roll keys; the
+warning says whether this kernel could do TCP-AO already.
+
+### Post-quantum
+
+BGP session protection is symmetric: TCP-MD5 and TCP-AO are keyed MACs
+with a secret both routers share, and no public-key cryptography is
+involved, so there is nothing for a quantum computer to break beyond
+Grover's square-root speed-up. A random key of 32 characters or more keeps
+a comfortable margin. Prefer `hmac-sha256` or `aes-128-cmac` where both
+ends support them.
+
+The public-key part of routing security is RPKI (route origin
+validation), whose certificates are RSA today. That changes in the RPKI
+itself, not in a BGP speaker.
+
 ## Running anycast DNS or NTP with it
 
 1. Put the anycast address on the loopback interface:
@@ -270,7 +287,7 @@ repository's release workflow:
     sudo install -d -o root -g sancak -m 750 /etc/sancak
     cp sancak.service /etc/systemd/system/
 
-Needs Go 1.22 or newer. Linux only.
+Needs Go 1.25 or newer. Linux only.
 
 ## Configuration
 

@@ -93,7 +93,9 @@ Source address for the session. It is also the next hop announced.
 Neighbor's BGP port. Default: 179.
 .TP
 .BI password " text"
-TCP-MD5 password (RFC 2385), up to 80 characters.
+TCP-MD5 password (RFC 2385), up to 80 characters. Obsolete: Sancak logs a
+warning for each neighbor that uses it. Prefer
+.BR tcp\-ao\-key .
 .TP
 .BI tcp\-ao\-key " text"
 TCP-AO key (RFC 5925), up to 80 bytes. Needs Linux 6.7 or later with

@@ -486,3 +486,23 @@ func TestAnnounceOnly(t *testing.T) {
 		t.Error("no announce-only should mean everything")
 	}
 }
+
+func TestMD5Advice(t *testing.T) {
+	cfg, err := parseConfig("local-as 64512\nrouter-id 192.0.2.1\nannounce 198.51.100.0/24\n" +
+		"neighbor 192.0.2.1 {\n remote-as 1\n password short\n}\n" +
+		"neighbor 192.0.2.2 {\n remote-as 2\n tcp-ao-key \"a long secret for ao\"\n}\n" +
+		"neighbor 192.0.2.3 {\n remote-as 3\n password \"a long enough md5 secret\"\n}\n" +
+		"neighbor 192.0.2.4 {\n remote-as 4\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adv := md5Advice(cfg, false)
+	if len(adv) != 2 || !strings.Contains(adv[0], "192.0.2.1") || !strings.Contains(adv[0], "16 characters") ||
+		strings.Contains(adv[1], "16 characters") || !strings.Contains(adv[1], "Linux 6.7") {
+		t.Fatalf("advice: %q", adv)
+	}
+	if adv := md5Advice(cfg, true); !strings.Contains(adv[0], "This kernel supports TCP-AO") {
+		t.Fatalf("advice with TCP-AO: %q", adv)
+	}
+	t.Logf("this kernel has TCP-AO: %v", kernelHasAO())
+}
