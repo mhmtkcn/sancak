@@ -4,6 +4,12 @@ All notable changes to Sancak are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-05
+
+### Added
+- `announce-only PREFIX...` per neighbor: announce just those prefixes; a reload changes the list on the running session without a reset (#3)
+- The lab runs a BIRD session over IPv6 transport (TCP-MD5, multihop BFD) when the kernel has IPv6 (#2, still open: not yet run on an IPv6 kernel)
+
 ## [1.0.0] - 2026-12-05
 
 First public release.
@@ -21,4 +27,5 @@ First public release.
 - Build provenance attestations for every release file, checkable with `gh attestation verify` (#1)
 - Systemd unit running as the `sancak` user with two capabilities, man page, and .deb and .rpm packages
 
+[1.1.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.1.0
 [1.0.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.0.0

@@ -1,4 +1,4 @@
-.TH SANCAK 8 "2026-12-05" "Sancak 1.0.0" "System Administration"
+.TH SANCAK 8 "2026-12-05" "Sancak 1.1.0" "System Administration"
 .SH NAME
 sancak \- small announce-only BGP speaker for anycast services
 .SH SYNOPSIS
@@ -126,6 +126,12 @@ port 4784). Default: single-hop for eBGP neighbors without
 .BR multihop ,
 multihop otherwise.
 .TP
+.BI announce\-only " prefix..."
+Announce only these prefixes to this neighbor. Each must have an
+.B announce
+block. Default: every prefix. Changes take effect on reload without
+resetting the session.
+.TP
 .BR ttl\-security " yes|no"
 Send packets with TTL 255 and drop any that arrive with less than 254
 (RFC 5082). The neighbor must enable it too.
@@ -225,8 +231,7 @@ Configuration. Owned by root, group sancak, mode 640.
 Present between a SIGUSR2 exit and the next start.
 .SH LIMITATIONS
 Does not learn or pass on routes other than the default route, listen for
-BGP sessions, announce different prefixes to different neighbors, or
-support ADD-PATH, BFD echo, demand mode or authentication. Linux only.
+BGP sessions, filter by anything but prefix, or support ADD-PATH, BFD echo, demand mode or authentication. Linux only.
 .SH EXAMPLES
 .RS
 .nf

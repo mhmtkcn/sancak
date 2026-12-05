@@ -58,6 +58,8 @@ That removes most of what goes wrong with BGP on servers:
 - TCP-MD5 (RFC 2385) or **TCP-AO** (RFC 5925) session authentication, and the
   TTL security check (GTSM, RFC 5082)
 - Clean shutdown with an administrative-shutdown reason (RFC 8203)
+- **Per-neighbor announcements:** `announce-only` gives a neighbor just the
+  prefixes listed, changeable by reload without resetting the session
 - `kill -USR1` logs session, BFD and prefix state
 
 ## Security
@@ -130,8 +132,8 @@ If no neighbor uses it, you can also drop the capability:
   that, but a peer configured as passive-only will never connect.
 - BGP ADD-PATH, flowspec, RPKI validation, BFD echo or demand mode, BFD
   authentication
-- Announce different prefixes to different neighbors: every neighbor gets
-  every healthy prefix
+- Filter by anything but prefix: `announce-only` picks prefixes per
+  neighbor, not communities or paths
 
 Remember to create ROAs (RPKI) for every prefix you announce, at your RIR.
 
@@ -151,6 +153,19 @@ configuration stays. What changes and how:
   with Cease 6/6 and reconnected. The others are not touched.
 - **check-interval, rise, fall, drain-file, shutdown-delay:** applied at once.
 - **local-as, router-id, graceful-restart, multipath:** need a restart.
+
+## Per-neighbor announcements
+
+By default every neighbor gets every healthy prefix. To narrow one down:
+
+    neighbor 192.0.2.1 {
+        remote-as 64500
+        announce-only 198.51.100.0/24 203.0.113.0/24
+    }
+
+Every listed prefix must have an `announce` block; a typo is a
+configuration error, not a silent drop. Changing the list and reloading
+announces or withdraws the difference on the running session.
 
 ## Graceful restart and upgrades
 
@@ -245,7 +260,7 @@ Every file in a release comes with SLSA build provenance, signed by the
 GitHub Actions run that built it. To check a download really came from this
 repository's release workflow:
 
-    gh attestation verify sancak_1.0.0_amd64.deb --owner mhmtkcn
+    gh attestation verify sancak_1.1.0_amd64.deb --owner mhmtkcn
 
 ### From source
 
@@ -277,7 +292,7 @@ setting.
 `tests/lab.sh` builds a lab on one machine: BIRD 2 (with TCP-MD5, BFD and
 graceful restart) and OpenBGPD as real peers, a scripted hostile peer, and
 Ferman DNS and Zamantp as the services behind the health checks.
-`tests/smoke.py` then runs 61 checks: announcements, attributes, health-check
+`tests/smoke.py` then runs 68 checks: announcements, attributes, health-check
 withdrawal, route refresh, drain, graceful shutdown, default-route handling,
 protocol errors, garbage input, BFD failure detection (BIRD frozen mid-session),
 live reload, and a graceful restart during which BIRD keeps every route.
@@ -286,8 +301,11 @@ live reload, and a graceful restart during which BIRD keeps every route.
 also installs real default routes, ECMP routes and the graceful-restart
 takeover in the kernel, and runs two BFD sessions against each other.
 
-Not yet tested end to end: IPv6-transport sessions against a real router,
-and TCP-AO (the test machine's kernel lacks it; the key structure is checked
+When the kernel has IPv6, the lab also runs BIRD over an IPv6 session
+(TCP-MD5, multihop BFD); otherwise those checks are skipped.
+
+Not yet tested end to end: IPv6-transport sessions against a real router
+(the test machine's kernel has no IPv6), and TCP-AO (the test machine's kernel lacks it; the key structure is checked
 byte by byte against the kernel's layout).
 
 ## License

@@ -49,6 +49,7 @@ neighbor 192.0.2.2 {
     ttl-security yes
     bfd yes
     bfd-interval 100ms
+    announce-only 198.51.100.0/24 2001:db8:53::/48   # DNS only, no NTP
 }
 
 neighbor 2001:db8::1 {

@@ -320,6 +320,22 @@ fp.hold, fp.keepalives = 90, True
 c = fp.conns
 ok('session recovers', wait(lambda: fp.conns > c and set(fp.snapshot()) == ALL, 200))
 
+def birdc(*a):
+    return subprocess.run(['birdc', '-s', os.path.join(T, 'bird.ctl')] + list(a), capture_output=True, text=True).stdout
+# --- IPv6 transport: BIRD over fd00:5a::2, TCP-MD5, multihop BFD
+V6 = os.path.exists(os.path.join(T, "ipv6"))
+if not V6:
+    print("SKIP IPv6 transport checks: this kernel has no IPv6", flush=True)
+else:
+    def bird6():
+        return birdc('show', 'route', 'all', 'protocol', 'sancak6')
+    ok('IPv6 session up over TCP-MD5; BIRD has the IPv6 prefix with our address as next hop',
+       wait(lambda: '2001:db8:53::/48' in bird6() and 'fd00:5a::1' in bird6(), 20))
+    ok('IPv4 prefixes are not sent over the IPv6-only session', '198.51.100.0/24' not in bird6())
+    ok('BFD over IPv6 is up', wait(lambda: 'neighbor fd00:5a::2 (bird6): BFD up' in slog(), 10))
+    ok('IPv6 default route from BIRD handed to the kernel',
+       wait(lambda: 'default route' in slog().split('neighbor fd00:5a::2 (bird6): established')[-1], 10))
+
 # --- BFD with BIRD (multihop, 100ms x 3)
 def birdc(*a):
     return subprocess.run(['birdc', '-s', os.path.join(T, 'bird.ctl')] + list(a), capture_output=True, text=True).stdout
@@ -331,8 +347,10 @@ bpid = int(open(os.path.join(T, 'bird.pid')).read())
 os.kill(bpid, signal.SIGSTOP); t0 = time.time()
 ok('BIRD frozen: BFD notices within a second', wait(lambda: 'BFD down (control detection time expired)' in slog(), 3) and time.time() - t0 < 1.5)
 ok('and the BGP session is closed at once', wait(lambda: 'BFD session went down' in slog(), 2))
+ok('BFD over IPv6 noticed it too', not V6 or wait(lambda: 'neighbor fd00:5a::2 (bird6): BFD down (control detection time expired)' in slog(), 3))
 os.kill(bpid, signal.SIGCONT)
 ok('BIRD back: BGP and BFD come up again', wait(lambda: slog().count('neighbor 127.0.0.2 (bird): BFD up') >= 2 and bird_has_all(), 60))
+ok('the IPv6 session and its BFD come back too', not V6 or wait(lambda: slog().count('neighbor fd00:5a::2 (bird6): BFD up') >= 2 and '2001:db8:53::/48' in birdc('show', 'route', 'protocol', 'sancak6'), 60))
 
 # --- reload: add a prefix, drain a removed one, keep sessions up
 conf = os.path.join(T, 'sancak.conf'); orig = open(conf).read()
@@ -353,6 +371,18 @@ ok('changed neighbor: drained, then Cease 6/6, then reconnected with the new set
    wait(lambda: any(e[2] == 6 and e[3] == 6 for e in fp.since(t0, 'notification')), 6) and time.time() - t0 >= 2
    and wait(lambda: fp.conns > c and set(fp.snapshot()) == ALL, 15))
 ok('the unchanged BIRD session stayed up', 'neighbor removed' not in slog() and bird_has_all())
+
+# --- announce-only: changed by reload, without a session reset
+c = fp.conns; t0 = time.time(); cur = open(conf).read()
+open(conf, 'w').write(cur.replace('    description fakepeer', '    description fakepeer\n    announce-only 198.51.100.0/24 192.0.2.0/24'))
+sk.send_signal(signal.SIGHUP)
+ok('announce-only on reload: the other prefixes are withdrawn from that neighbor',
+   wait(lambda: set(fp.snapshot()) == {'198.51.100.0/24', '192.0.2.0/24'}, 5))
+ok('announce-only did not reset the session', fp.conns == c and not fp.since(t0, 'notification'))
+ok('other neighbors still get everything', bird_has_all())
+open(conf, 'w').write(cur)
+sk.send_signal(signal.SIGHUP)
+ok('announce-only removed: everything is announced again', wait(lambda: set(fp.snapshot()) == ALL, 5) and fp.conns == c)
 
 # --- graceful restart (SIGUSR2): neighbors keep the routes, nothing flaps
 t0 = time.time(); c = fp.conns

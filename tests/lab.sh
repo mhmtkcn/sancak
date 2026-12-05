@@ -16,6 +16,14 @@ rm -rf "$T"; mkdir -p "$T/zones"
 # the spare ifb0 interface for the routes it plants in table 100.
 ip link set ifb0 up 2>/dev/null || true
 ip addr replace 10.250.0.1/24 dev ifb0
+# IPv6 transport: two ULA addresses on lo for BIRD and Sancak, when the
+# kernel has IPv6 (smoke.py skips those checks otherwise)
+V6=
+if [ -e /proc/net/if_inet6 ]; then
+  ip -6 addr replace fd00:5a::1/128 dev lo
+  ip -6 addr replace fd00:5a::2/128 dev lo
+  V6=1
+fi
 ip route flush table 100 2>/dev/null || true
 # a stale route from a "crashed" earlier run, which Sancak must clean up
 ip route add default via 10.250.0.9 dev ifb0 onlink table 100 metric 20 proto bgp
@@ -35,7 +43,25 @@ router id 127.0.0.2;
 log "$T/bird.log" all;
 protocol device {}
 protocol static defaults { ipv4; route 0.0.0.0/0 blackhole; }
+protocol static defaults6 { ipv6; route ::/0 blackhole; }
 protocol bfd { multihop { min rx interval 100 ms; min tx interval 100 ms; multiplier 3; }; }
+B
+if [ -n "$V6" ]; then
+  touch "$T/ipv6"
+  cat >> "$T/bird.conf" <<B
+protocol bgp sancak6 {
+  local fd00:5a::2 as 64500;
+  neighbor fd00:5a::1 as 64512;
+  multihop;
+  strict bind on;
+  password "lab-secret-6";
+  bfd graceful;
+  graceful restart on;
+  ipv6 { import all; export where net = ::/0; };
+}
+B
+fi
+cat >> "$T/bird.conf" <<B
 protocol bgp sancak {
   local 127.0.0.2 as 64500;
   neighbor 127.0.0.1 as 64512;
@@ -130,5 +156,20 @@ announce 203.0.113.0/24 {
 }
 announce 192.0.2.0/24
 S
+if [ -n "$V6" ]; then
+  cat >> "$T/sancak.conf" <<S
+neighbor fd00:5a::2 {
+    remote-as 64500
+    local-address fd00:5a::1
+    password "lab-secret-6"
+    multihop 2
+    description bird6
+    bfd yes
+    bfd-interval 100ms
+    default-table 100
+    default-metric 20
+}
+S
+fi
 chmod 600 "$T/sancak.conf"
 sleep 1
