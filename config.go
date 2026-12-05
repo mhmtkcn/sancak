@@ -115,6 +115,8 @@ type config struct {
 	shutdownWait time.Duration
 	grTime       uint16 // graceful-restart time in seconds; 0 is off
 	multipath    bool
+	rpkiCache    string // host:port of an RTR cache; empty is off
+	rpkiStrict   bool   // do not announce prefixes that are RPKI invalid
 }
 
 type token struct {
@@ -509,6 +511,10 @@ func parseConfig(data string) (*config, error) {
 				cfg.grTime = uint16(g)
 			case "multipath":
 				cfg.multipath, err = yesNo(v)
+			case "rpki-cache":
+				cfg.rpkiCache, err = hostPort(v, 3323)
+			case "rpki-strict":
+				cfg.rpkiStrict, err = yesNo(v)
 			default:
 				return nil, fail("unknown setting %q", key)
 			}
@@ -541,6 +547,8 @@ func (c *config) validate() error {
 		return errors.New("rise and fall must be at least 1")
 	case c.shutdownWait < 0 || c.shutdownWait > 10*time.Minute:
 		return errors.New("shutdown-delay must be between 0 and 10m")
+	case c.rpkiStrict && c.rpkiCache == "":
+		return errors.New("rpki-strict needs an rpki-cache")
 	}
 	known := map[netip.Prefix]bool{}
 	for _, a := range c.announces {

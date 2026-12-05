@@ -99,6 +99,21 @@ func loadConfig(path string) (*config, error) {
 	return cfg, nil
 }
 
+// startRPKI connects to the configured RTR cache, replacing any earlier one.
+func (d *daemon) startRPKI(cfg *config) {
+	if d.rpki != nil {
+		d.rpki.stop()
+		d.rpki = nil
+	}
+	if cfg.rpkiCache != "" {
+		d.rpki = newRTRClient(cfg.rpkiCache, prefixesOf(cfg), d.an.poke)
+		log.Printf("rpki: validating announced prefixes against the cache at %s", cfg.rpkiCache)
+		d.an.setRPKI(d.rpki)
+	} else {
+		d.an.setRPKI(nil)
+	}
+}
+
 // grRestartUntil is set when this run follows a graceful restart: until
 // then, OPENs carry the restart (R) bit.
 var grRestartUntil time.Time
@@ -114,6 +129,7 @@ type daemon struct {
 	an       *announcer
 	dm       *defaultManager
 	bfd      *bfdHub
+	rpki     *rtrClient
 
 	mu       sync.Mutex
 	stopping bool
@@ -206,6 +222,11 @@ func (d *daemon) reload() {
 	}
 	d.cfg = cfg
 	d.an.reload(cfg)
+	if cfg.rpkiCache != old.rpkiCache {
+		d.startRPKI(cfg)
+	} else if d.rpki != nil {
+		d.rpki.setInterest(prefixesOf(cfg))
+	}
 	want := map[netip.Addr]*neighbor{}
 	for _, n := range cfg.neighbors {
 		want[n.addr] = n
@@ -348,6 +369,7 @@ func main() {
 			d.dm.cleanup(n)
 		}
 	}
+	d.startRPKI(cfg)
 	go d.an.run()
 	d.mu.Lock()
 	for _, n := range cfg.neighbors {
@@ -395,6 +417,13 @@ func printCheck(cfg *config) {
 	}
 	if cfg.multipath {
 		fmt.Fprintf(w, "  multipath default routes\n")
+	}
+	if cfg.rpkiCache != "" {
+		strict := ""
+		if cfg.rpkiStrict {
+			strict = ", invalid prefixes held back (rpki-strict)"
+		}
+		fmt.Fprintf(w, "  RPKI origin validation against the cache at %s%s\n", cfg.rpkiCache, strict)
 	}
 	for _, n := range cfg.neighbors {
 		extra := ""

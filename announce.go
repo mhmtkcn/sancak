@@ -167,6 +167,8 @@ type prefixState struct {
 	up         bool
 	okN, failN int
 	lastErr    string
+	rpki       rpkiState
+	rpkiLogged rpkiState // last state logged; -1 forces a fresh log line
 }
 
 type announcer struct {
@@ -180,6 +182,7 @@ type announcer struct {
 	wake     chan struct{}
 	ticks    int
 	settled  chan struct{} // closed once every prefix has had its first verdict
+	rpki     *rtrClient    // nil without rpki-cache
 }
 
 type leaving struct {
@@ -194,6 +197,26 @@ func newAnnouncer(cfg *config, rt *routes) *announcer {
 		an.states = append(an.states, &prefixState{a: a, up: len(a.checks) == 0})
 	}
 	return an
+}
+
+// setRPKI switches the RTR cache used for origin validation; nil turns it
+// off. Every prefix is logged again once the new cache is in sync.
+func (an *announcer) setRPKI(c *rtrClient) {
+	an.mu.Lock()
+	an.rpki = c
+	for _, st := range an.states {
+		st.rpki, st.rpkiLogged = rpkiUnknown, -1
+	}
+	an.mu.Unlock()
+	an.poke()
+}
+
+func prefixesOf(cfg *config) []netip.Prefix {
+	var ps []netip.Prefix
+	for _, a := range cfg.announces {
+		ps = append(ps, a.prefix)
+	}
+	return ps
 }
 
 func (an *announcer) poke() {
@@ -244,6 +267,9 @@ func (an *announcer) reload(cfg *config) {
 		if st.up && an.drainAt.IsZero() {
 			an.leaving[p] = &leaving{a: st.a, since: now}
 		}
+	}
+	for _, st := range states {
+		st.rpkiLogged = -1 // say the RPKI state of every prefix again
 	}
 	an.states = states
 	an.cfg = cfg
@@ -309,6 +335,19 @@ func (an *announcer) tick() {
 		log.Printf("drain ended: announcing healthy prefixes again")
 	}
 
+	for _, st := range states {
+		if an.rpki == nil {
+			st.rpki = rpkiUnknown
+			continue
+		}
+		s, covering := an.rpki.state(st.a.prefix, cfg.localAS)
+		st.rpki = s
+		if s != rpkiUnknown && s != st.rpkiLogged {
+			st.rpkiLogged = s
+			log.Print(rpkiMessage(st.a.prefix, cfg.localAS, s, covering, cfg.rpkiStrict))
+		}
+	}
+
 	want := map[netip.Prefix]route{}
 	for i, st := range states {
 		if len(st.a.checks) > 0 {
@@ -327,6 +366,9 @@ func (an *announcer) tick() {
 			}
 		}
 		if !st.up {
+			continue
+		}
+		if cfg.rpkiStrict && st.rpki == rpkiInvalid {
 			continue
 		}
 		if an.drainAt.IsZero() {
@@ -375,6 +417,12 @@ func (an *announcer) status() []string {
 			s = "static"
 		}
 		line := fmt.Sprintf("prefix %s: %s", st.a.prefix, s)
+		if an.rpki != nil {
+			line += ", RPKI " + st.rpki.String()
+			if an.cfg.rpkiStrict && st.rpki == rpkiInvalid {
+				line += " (held back by rpki-strict)"
+			}
+		}
 		if st.lastErr != "" {
 			line += " (last check: " + st.lastErr + ")"
 		}
@@ -382,6 +430,9 @@ func (an *announcer) status() []string {
 	}
 	if !an.drainAt.IsZero() {
 		out = append(out, "draining since "+an.drainAt.Format(time.RFC3339))
+	}
+	if an.rpki != nil {
+		out = append(out, an.rpki.status())
 	}
 	return out
 }
