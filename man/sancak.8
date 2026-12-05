@@ -79,6 +79,22 @@ restarts. Default: off.
 Neighbors whose default routes go to the same table get the same metric
 (20, unless set), and their default routes are installed as one ECMP route.
 Default: no.
+.TP
+.BI rpki\-cache " address[:port]"
+RPKI cache to validate the announced prefixes against, over RTR (RFC 8210,
+falling back to version 0). Port 3323 unless given. Every prefix is checked
+as in RFC 6811 with
+.B local\-as
+as the origin; invalid and not-found prefixes are logged at startup, on
+reload and when the cache changes. Use a cache on the same host or a
+trusted network: RTR runs over plain TCP. Default: off.
+.TP
+.BR rpki\-strict " yes|no"
+Do not announce prefixes that are RPKI invalid. Prefixes without a ROA, or
+whose state is unknown (no data yet, or expired), are still announced.
+Needs
+.BR rpki\-cache .
+Default: no.
 .SS neighbor \fIaddress\fP { ... }
 .TP
 .BI remote\-as " asn"
@@ -223,7 +239,8 @@ Drain (with
 close every session with an administrative-shutdown notification, and exit.
 .TP
 .B SIGUSR1
-Log the state of every session, BFD session and prefix.
+Log the state of every session, BFD session and prefix, each prefix's RPKI
+state, and the RPKI cache's.
 .SH FILES
 .TP
 .I /etc/sancak/sancak.conf

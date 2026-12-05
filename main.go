@@ -101,15 +101,16 @@ func loadConfig(path string) (*config, error) {
 
 // startRPKI connects to the configured RTR cache, replacing any earlier one.
 func (d *daemon) startRPKI(cfg *config) {
+	had := d.rpki != nil
 	if d.rpki != nil {
 		d.rpki.stop()
 		d.rpki = nil
 	}
 	if cfg.rpkiCache != "" {
-		d.rpki = newRTRClient(cfg.rpkiCache, prefixesOf(cfg), d.an.poke)
+		d.rpki = newRTRClient(cfg.rpkiCache, prefixesOf(cfg), d.an.rpkiChanged)
 		log.Printf("rpki: validating announced prefixes against the cache at %s", cfg.rpkiCache)
 		d.an.setRPKI(d.rpki)
-	} else {
+	} else if had {
 		d.an.setRPKI(nil)
 	}
 }

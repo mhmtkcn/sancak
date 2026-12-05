@@ -19,7 +19,7 @@ routing companion of [Ferman DNS](https://github.com/mhmtkcn/ferman-dns),
 
 **Post-quantum ready with TCP-AO.** BGP session protection is shared-secret (TCP-AO with HMAC-SHA256 or AES-128-CMAC), with no public-key cryptography to break.
 
-Not post-quantum yet: Sessions still on TCP-MD5 are not recommended (MD5 is broken today, quantum or not); Sancak warns about each one. RPKI, the public-key part of routing security, is RSA and outside a BGP speaker. Release signatures and build provenance are not post-quantum yet (they use ECDSA through Sigstore); ML-DSA signing is planned.
+Not post-quantum yet: Sessions still on TCP-MD5 are not recommended (MD5 is broken today, quantum or not); Sancak warns about each one. RPKI signatures are RSA: Sancak checks its prefixes against what an RPKI cache has validated, but the RPKI cryptography itself is outside a BGP speaker. Release signatures and build provenance are not post-quantum yet (they use ECDSA through Sigstore); ML-DSA signing is planned.
 
 ## Why announce-only
 
@@ -66,7 +66,10 @@ That removes most of what goes wrong with BGP on servers:
 - Clean shutdown with an administrative-shutdown reason (RFC 8203)
 - **Per-neighbor announcements:** `announce-only` gives a neighbor just the
   prefixes listed, changeable by reload without resetting the session
-- `kill -USR1` logs session, BFD and prefix state
+- **RPKI origin validation** (RFC 6811) of every announced prefix against a
+  local RPKI cache over RTR (RFC 8210): prefixes without a ROA or with a
+  wrong one are logged, and `rpki-strict yes` holds back invalid ones
+- `kill -USR1` logs session, BFD, prefix and RPKI state
 
 ## Security
 
@@ -136,12 +139,45 @@ If no neighbor uses it, you can also drop the capability:
 - Learn, store or pass on routes, other than the default route it installs
 - Listen for incoming sessions: it always connects out. Most routers accept
   that, but a peer configured as passive-only will never connect.
-- BGP ADD-PATH, flowspec, RPKI validation, BFD echo or demand mode, BFD
+- BGP ADD-PATH, flowspec, BGPsec or ASPA, BFD echo or demand mode, BFD
   authentication
 - Filter by anything but prefix: `announce-only` picks prefixes per
   neighbor, not communities or paths
 
 Remember to create ROAs (RPKI) for every prefix you announce, at your RIR.
+`rpki-cache` makes Sancak check them for you.
+
+## RPKI
+
+Networks that drop RPKI-invalid routes will not carry a prefix whose ROA
+names another AS or a shorter maximum length, and that failure is silent:
+the route just doesn't get far. Point Sancak at an RPKI cache and it tells
+you, per prefix, before it bites:
+
+    rpki-cache 127.0.0.1:3323     # Routinator, StayRTR, or rpki-client + StayRTR
+    rpki-strict yes               # optional: do not announce invalid prefixes
+
+Each announced prefix is checked as in RFC 6811, with your `local-as` as the
+origin:
+
+- **valid**: a ROA covers it for your AS, within its maximum length
+- **invalid**: ROAs cover it, but none for your AS and length. Logged as a
+  warning naming the ROAs; with `rpki-strict yes` the prefix is withdrawn
+  until the ROA is fixed
+- **not-found**: no ROA covers it. Logged as a warning; still announced
+
+The warnings come at startup, on every reload and whenever the cache's data
+changes. `kill -USR1` shows each prefix's state and the cache's. A cache
+that goes away keeps its last data in use until the expire time it gave
+(two hours by default); after that, and before the first sync, the state is
+unknown and nothing is held back.
+
+Sancak speaks RTR version 1 and falls back to version 0. It keeps only the
+ROAs that cover its own prefixes, so the whole RPKI costs it a few hundred
+bytes. RTR has no encryption or authentication of its own here: run the
+cache on the same host, or on a network you trust. The cache does the
+cryptography (fetching and checking the RPKI's signatures); Sancak only
+uses the result.
 
 ## Reloading
 
@@ -245,8 +281,9 @@ Grover's square-root speed-up. A random key of 32 characters or more keeps
 a comfortable margin. Prefer `hmac-sha256` or `aes-128-cmac` where both
 ends support them.
 
-The public-key part of routing security is RPKI (route origin
-validation), whose certificates are RSA today. That changes in the RPKI
+The public-key part of routing security is RPKI, whose certificates are
+RSA today. Sancak can check its prefixes against an RPKI cache (see RPKI),
+but moving the RPKI's signatures to post-quantum ones happens in the RPKI
 itself, not in a BGP speaker.
 
 ## Running anycast DNS or NTP with it
@@ -320,12 +357,48 @@ withdrawal, route refresh, drain, graceful shutdown, default-route handling,
 protocol errors, garbage input, BFD failure detection (BIRD frozen mid-session),
 live reload, and a graceful restart during which BIRD keeps every route.
 
+`tests/rpki.sh` runs StayRTR as a real RPKI cache and checks valid,
+invalid and not-found prefixes, a ROA fixed at the cache, a prefix added
+by reload, `rpki-strict`, and the cache restarting. The Go tests also run
+a scripted cache, including one that only speaks RTR version 0.
+
 `go test` as root with `SANCAK_TEST_IFACE=ifb0 SANCAK_TEST_GW=10.250.0.9`
 also installs real default routes, ECMP routes and the graceful-restart
 takeover in the kernel, and runs two BFD sessions against each other.
 
 When the kernel has IPv6, the lab also runs BIRD over an IPv6 session
 (TCP-MD5, multihop BFD); otherwise those checks are skipped.
+
+### Outage drill
+
+`tests/drill.sh` (as root; needs BIRD 2 and Go, and expects Ferman, Peyk
+and Zamantp checked out next to Sancak) builds a small anycast network in
+network namespaces: a BIRD router, two sites that each run Sancak, Peyk
+(DNS), Ferman (Peyk's authority for the test zone) and Zamantp (NTP), an NTP
+reference, and a client that queries the anycast addresses ten times a
+second throughout. Site A is preferred; site B announces with one prepend.
+Then it breaks things one at a time and measures how long the router takes
+to move traffic and how many client queries were lost. On the test
+machine, with `check-interval 500ms`, `fall 3`, `rise 2` and BFD at
+100 ms x 3:
+
+| What fails at site A | Traffic moves | Client queries lost |
+|---|---|---|
+| Peyk (DNS) killed | DNS to site B in 1.5 s | 1 |
+| Ferman, Peyk's authority, killed | nothing moves: Peyk answers stale | 0 of 79 |
+| Zamantp loses its upstream | NTP to site B in 10.6 s | 0 lost; 11 answers flagged unsynchronised, which clients discard |
+| Whole site goes silent (link up, no packets) | everything to site B in 0.3 s (BFD) | 2 (in flight) |
+| Sancak killed with `kill -9` | everything to site B at once | 0 |
+
+Recovery took 0.5 to 2 s in each case (`rise 2` at 0.5 s intervals, plus a BGP reconnect where the session was lost).
+The Zamantp case is slow on purpose: Zamantp gives an upstream four polls
+plus five seconds before it stops vouching for the clock (`-poll 1s` here).
+
+One thing the drill found on the router side: BIRD's default `error wait
+time` (60 s, doubling up to 300 s) keeps a neighbor down that long after
+any session error, so a site that recovers sits idle for a minute or more.
+The drill sets `error wait time 1, 10`; consider the same on routers that
+peer with anycast sites.
 
 Not yet tested end to end: IPv6-transport sessions against a real router
 (the test machine's kernel has no IPv6), and TCP-AO (the test machine's kernel lacks it; the key structure is checked

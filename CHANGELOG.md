@@ -4,6 +4,15 @@ All notable changes to Sancak are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-05
+
+### Added
+- RPKI origin validation (RFC 6811) of every announced prefix against a local RPKI cache over RTR (RFC 8210, falling back to version 0): `rpki-cache ADDR[:PORT]`. Invalid and not-found prefixes are logged at startup, on reload and when the cache's data changes; `SIGUSR1` shows each prefix's state (#4)
+- `rpki-strict yes` holds back prefixes that are RPKI invalid until the ROA is fixed
+- Only ROAs that cover an announced prefix are kept, so the full RPKI costs a few hundred bytes
+- `tests/rpki.sh`: interop test against StayRTR
+- `tests/drill.sh`: an outage drill with two anycast sites (Sancak, Peyk, Ferman, Zamantp) behind a BIRD router in network namespaces; measures failover times and lost client queries for a dead service, a dead authority, a lost NTP upstream, a silent site and a crashed Sancak
+
 ## [1.2.0] - 2026-12-05
 
 ### Added
@@ -36,6 +45,7 @@ First public release.
 - Build provenance attestations for every release file, checkable with `gh attestation verify` (#1)
 - Systemd unit running as the `sancak` user with two capabilities, man page, and .deb and .rpm packages
 
+[1.3.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.3.0
 [1.2.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.2.0
 [1.1.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.1.0
 [1.0.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.0.0

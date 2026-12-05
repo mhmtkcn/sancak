@@ -180,6 +180,7 @@ type announcer struct {
 	drainAt  time.Time                 // when draining started; zero when not draining
 	stopping bool
 	wake     chan struct{}
+	recheck  chan struct{} // re-evaluate RPKI and routes without running health checks
 	ticks    int
 	settled  chan struct{} // closed once every prefix has had its first verdict
 	rpki     *rtrClient    // nil without rpki-cache
@@ -191,7 +192,7 @@ type leaving struct {
 }
 
 func newAnnouncer(cfg *config, rt *routes) *announcer {
-	an := &announcer{cfg: cfg, rt: rt, wake: make(chan struct{}, 1), settled: make(chan struct{}),
+	an := &announcer{cfg: cfg, rt: rt, wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1), settled: make(chan struct{}),
 		leaving: map[netip.Prefix]*leaving{}}
 	for _, a := range cfg.announces {
 		an.states = append(an.states, &prefixState{a: a, up: len(a.checks) == 0})
@@ -208,7 +209,16 @@ func (an *announcer) setRPKI(c *rtrClient) {
 		st.rpki, st.rpkiLogged = rpkiUnknown, -1
 	}
 	an.mu.Unlock()
-	an.poke()
+	an.rpkiChanged()
+}
+
+// rpkiChanged re-evaluates RPKI states and the routes to announce. It does
+// not run a health-check round, so rise and fall keep their timing.
+func (an *announcer) rpkiChanged() {
+	select {
+	case an.recheck <- struct{}{}:
+	default:
+	}
 }
 
 func prefixesOf(cfg *config) []netip.Prefix {
@@ -278,21 +288,35 @@ func (an *announcer) reload(cfg *config) {
 }
 
 func (an *announcer) run() {
+	checks := true
+	var next time.Time
 	for {
-		an.tick()
-		an.mu.Lock()
-		iv := an.cfg.interval
-		an.mu.Unlock()
-		t := time.NewTimer(iv)
+		an.tickWith(checks)
+		if checks {
+			an.mu.Lock()
+			next = time.Now().Add(an.cfg.interval)
+			an.mu.Unlock()
+		}
+		t := time.NewTimer(time.Until(next))
 		select {
 		case <-t.C:
+			checks = true
 		case <-an.wake:
 			t.Stop()
+			checks = true
+		case <-an.recheck:
+			// RPKI changed: re-evaluate now; health checks keep their timing.
+			t.Stop()
+			checks = false
 		}
 	}
 }
 
-func (an *announcer) tick() {
+func (an *announcer) tick() { an.tickWith(true) }
+
+// tickWith runs a round of health checks (unless checks is false) and
+// works out the routes to announce.
+func (an *announcer) tickWith(checks bool) {
 	an.mu.Lock()
 	cfg := an.cfg
 	states := an.states
@@ -301,7 +325,7 @@ func (an *announcer) tick() {
 	var wg sync.WaitGroup
 	results := make([]error, len(states))
 	for i, st := range states {
-		if len(st.a.checks) == 0 {
+		if len(st.a.checks) == 0 || !checks {
 			continue
 		}
 		wg.Add(1)
@@ -350,7 +374,7 @@ func (an *announcer) tick() {
 
 	want := map[netip.Prefix]route{}
 	for i, st := range states {
-		if len(st.a.checks) > 0 {
+		if len(st.a.checks) > 0 && checks {
 			if err := results[i]; err != nil {
 				st.okN, st.failN, st.lastErr = 0, st.failN+1, err.Error()
 				if st.up && st.failN >= cfg.fall {
@@ -388,6 +412,9 @@ func (an *announcer) tick() {
 
 	// Settled once every checked prefix is up or has failed fall times in
 	// a row, or after rise+fall rounds at the latest.
+	if !checks {
+		return
+	}
 	an.ticks++
 	decided := true
 	for _, st := range states {

@@ -292,7 +292,7 @@ func TestRPKIStrictHoldsBackInvalid(t *testing.T) {
 	}
 	rt := &routes{cur: map[netip.Prefix]route{}}
 	an := newAnnouncer(cfg, rt)
-	c := newRTRClient(cfg.rpkiCache, prefixesOf(cfg), an.poke)
+	c := newRTRClient(cfg.rpkiCache, prefixesOf(cfg), an.rpkiChanged)
 	defer c.stop()
 	an.setRPKI(c)
 	waitFor(t, "sync", func() bool { an.tick(); return len(rt.snapshot()) == 1 })
@@ -312,7 +312,7 @@ func TestRPKIStrictHoldsBackInvalid(t *testing.T) {
 		"\nneighbor 192.0.2.254 {\n remote-as 64500\n}\nannounce 198.51.100.0/24\n")
 	rt2 := &routes{cur: map[netip.Prefix]route{}}
 	an2 := newAnnouncer(cfg2, rt2)
-	c2 := newRTRClient(cfg2.rpkiCache, prefixesOf(cfg2), an2.poke)
+	c2 := newRTRClient(cfg2.rpkiCache, prefixesOf(cfg2), an2.rpkiChanged)
 	defer c2.stop()
 	an2.setRPKI(c2)
 	waitFor(t, "sync", func() bool {
@@ -342,4 +342,32 @@ func FuzzRTRPDU(f *testing.F) {
 		rtrErrorText(p.body)
 		_ = io.EOF
 	})
+}
+
+// An RPKI update re-evaluates routes but must not count as a round of
+// health checks: rise and fall keep their timing.
+func TestRPKIUpdateIsNotAHealthRound(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	cfg, err := parseConfig("local-as 64512\nrouter-id 192.0.2.1\nrise 2\nneighbor 192.0.2.254 {\n remote-as 64500\n}\n" +
+		"announce 198.51.100.0/24 {\n check tcp " + l.Addr().String() + "\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &routes{cur: map[netip.Prefix]route{}}
+	an := newAnnouncer(cfg, rt)
+	an.tickWith(true)
+	for i := 0; i < 5; i++ {
+		an.tickWith(false)
+	}
+	if len(rt.snapshot()) != 0 {
+		t.Fatal("re-evaluations counted towards rise")
+	}
+	an.tickWith(true)
+	if len(rt.snapshot()) != 1 {
+		t.Fatal("second real round should bring the prefix up")
+	}
 }
