@@ -1,0 +1,64 @@
+# Sancak configuration example. Copy to /etc/sancak/sancak.conf and
+# chmod 600 it if it contains passwords.
+#
+# This host runs DNS and NTP on anycast addresses bound to its loopback
+# interface, and announces them to two upstream routers.
+
+local-as 64512
+router-id 192.0.2.10
+
+# Health checks run this often; a prefix is announced after `rise` passes
+# in a row and withdrawn after `fall` failures in a row.
+check-interval 2s
+check-timeout 1s
+rise 2
+fall 3
+
+# Create this file to drain the host: every prefix is withdrawn. The
+# graceful-shutdown community (65535:0) is sent first for shutdown-delay,
+# so routers move traffic away before the routes disappear. Stopping the
+# service does the same.
+drain-file /etc/sancak/drain
+shutdown-delay 10s
+
+neighbor 192.0.2.1 {
+    remote-as 64500
+    description "edge router 1"
+    local-address 192.0.2.10
+    password "change-me"        # TCP-MD5 (RFC 2385)
+    ttl-security yes            # GTSM (RFC 5082): drop packets from further away
+    hold-time 90
+}
+
+neighbor 2001:db8::1 {
+    remote-as 64500
+    description "edge router 1, IPv6"
+    local-address 2001:db8::10
+    ttl-security yes
+}
+
+# Optional: accept a default route from this neighbor and nothing else.
+# It is installed only if its next hop is the neighbor itself, in the table
+# and metric given here, and removed when the session goes down. Needs
+# CAP_NET_ADMIN (see README).
+# neighbor 192.0.2.5 {
+#     remote-as 64500
+#     accept-default yes
+#     default-table 254        # main
+#     default-metric 20        # keep your static fallback at a higher metric
+# }
+
+# Anycast DNS: announced while the local DNS server answers.
+announce 198.51.100.0/24 {
+    check dns 198.51.100.53 example.com
+    community 64500:100
+}
+announce 2001:db8:53::/48 {
+    check dns [2001:db8:53::53]:53 example.com
+}
+
+# Anycast NTP: announced while the local NTP server reports a synchronised clock.
+announce 203.0.113.0/24 {
+    check ntp 203.0.113.123
+    large-community 64512:1:123
+}

@@ -1,0 +1,175 @@
+.TH SANCAK 8 "2026-12-05" "Sancak 0.1.0" "System Administration"
+.SH NAME
+sancak \- small announce-only BGP speaker for anycast services
+.SH SYNOPSIS
+.B sancak
+[\fB\-config\fR \fIfile\fR]
+[\fB\-check\fR]
+.br
+.B sancak \-version
+.SH DESCRIPTION
+.B sancak
+opens BGP sessions to the routers in its configuration and announces the
+prefixes of the services running on this host. Each prefix stays announced
+only while its health check passes, and is withdrawn when the check fails.
+.PP
+It never accepts routes. Every UPDATE received is ignored, except that a
+neighbor may optionally send a default route (see
+.BR accept\-default ).
+Sessions are always opened from this side; Sancak does not listen for
+connections.
+.SH OPTIONS
+.TP
+.BI \-config " file"
+Configuration file. Default:
+.IR /etc/sancak/sancak.conf .
+.TP
+.B \-check
+Check the configuration, print a summary and exit.
+.TP
+.B \-version
+Print the version and exit.
+.SH CONFIGURATION
+One setting per line. Text after
+.B #
+is a comment, and double quotes protect spaces. Neighbors and announced
+prefixes are blocks in braces.
+.SS Global settings
+.TP
+.BI local\-as " asn"
+This host's AS number. Required. 2-byte and 4-byte numbers are accepted,
+also in asdot form (\fB1.10\fR).
+.TP
+.BI router\-id " ipv4"
+BGP identifier. Required.
+.TP
+.BI check\-interval " duration"
+How often health checks run. Default: 2s.
+.TP
+.BI check\-timeout " duration"
+Time allowed for one check. Default: 1s.
+.TP
+.BI rise " n"
+Passing checks in a row before a prefix is announced. Default: 2.
+.TP
+.BI fall " n"
+Failing checks in a row before a prefix is withdrawn. Default: 3.
+.TP
+.BI drain\-file " path"
+While this file exists, every prefix is withdrawn.
+.TP
+.BI shutdown\-delay " duration"
+When draining or stopping, announce the prefixes with the graceful-shutdown
+community (65535:0) for this long before withdrawing them. Default: 0.
+.SS neighbor \fIaddress\fP { ... }
+.TP
+.BI remote\-as " asn"
+The neighbor's AS number. Required. The same as
+.B local\-as
+makes an iBGP session.
+.TP
+.BI local\-address " address"
+Source address for the session. It is also the next hop announced.
+.TP
+.BI port " n"
+Neighbor's BGP port. Default: 179.
+.TP
+.BI password " text"
+TCP-MD5 password (RFC 2385), up to 80 characters.
+.TP
+.BR ttl\-security " yes|no"
+Send packets with TTL 255 and drop any that arrive with less than 254
+(RFC 5082). The neighbor must enable it too.
+.TP
+.BI multihop " n"
+TTL for eBGP sessions that are not directly connected. Default: 1 for eBGP,
+255 for iBGP.
+.TP
+.BI hold\-time " seconds"
+Hold time to propose. 0, or 3 and above. Default: 90.
+.TP
+.BI ipv6\-next\-hop " address"
+Also carry the IPv6 prefixes on this IPv4 session, with this next hop.
+.TP
+.BI description " text"
+Name used in the log.
+.TP
+.BR accept\-default " yes|no"
+Accept a default route from this neighbor and install it in the kernel. Only
+0.0.0.0/0 (IPv4 sessions) or ::/0 (IPv6 sessions) is accepted, and only with
+the neighbor's own address as next hop. The route is removed when the session
+goes down. Needs CAP_NET_ADMIN.
+.TP
+.BI default\-table " n"
+Kernel routing table for the default route. Default: 254 (main).
+.TP
+.BI default\-metric " n"
+Metric of the default route. Default: 20. An existing route with the same
+table and metric is never replaced.
+.TP
+.BI default\-interface " name"
+Install the default route on this interface with the onlink flag.
+.SS announce \fIprefix\fP [{ ... }]
+A prefix with no block, or with no checks, is always announced.
+.TP
+.BI "check dns" " address[:port] name"
+Passes when the DNS server at the address answers a query for
+.I name
+with NOERROR or NXDOMAIN.
+.TP
+.BI "check ntp" " address[:port]"
+Passes when the NTP server answers and reports a synchronised clock.
+.TP
+.BI "check tcp" " address:port"
+Passes when a TCP connection succeeds.
+.TP
+.BI community " asn:value"
+Standard community to attach. May be repeated.
+.TP
+.BI large\-community " a:b:c"
+Large community to attach. May be repeated.
+.TP
+.BI prepend " n"
+Add this many extra copies of the local AS to the path (0 to 10).
+.TP
+.BI med " n"
+Multi-exit discriminator.
+.SH SIGNALS
+.TP
+.B SIGTERM
+Drain (with
+.BR shutdown\-delay ),
+close every session with an administrative-shutdown notification, and exit.
+.TP
+.B SIGUSR1
+Log the state of every session and prefix.
+.SH FILES
+.TP
+.I /etc/sancak/sancak.conf
+Configuration. Make it mode 600 if it contains passwords.
+.SH LIMITATIONS
+Does not learn or pass on routes, listen for sessions, reload its
+configuration, or support ADD-PATH, graceful restart, BFD or TCP-AO.
+Linux only.
+.SH EXAMPLES
+.RS
+.nf
+local-as 64512
+router-id 192.0.2.10
+neighbor 192.0.2.1 {
+    remote-as 64500
+    password "secret"
+}
+announce 198.51.100.0/24 {
+    check dns 198.51.100.53 example.com
+}
+.fi
+.RE
+.SH SEE ALSO
+.BR ferman (8),
+.BR peyk (8),
+.BR zamantp (8)
+.PP
+https://github.com/mhmtkcn/sancak
+.SH LICENSE
+BSD 3-Clause.

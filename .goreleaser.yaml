@@ -1,0 +1,84 @@
+# GoReleaser configuration: builds release archives, .deb and .rpm
+# packages and checksums when a v* tag is pushed. See .github/workflows.
+version: 2
+project_name: sancak
+
+builds:
+  - id: sancak
+    binary: sancak
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - CHANGELOG.md
+      - man/sancak.8
+      - sancak.service
+      - sancak.conf.example
+
+checksum:
+  name_template: SHA256SUMS
+
+nfpms:
+  - id: packages
+    package_name: sancak
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: Mehmet Akcin
+    homepage: https://github.com/mhmtkcn/sancak
+    maintainer: Mehmet Akcin <mhmtkcn@users.noreply.github.com>
+    description: Small announce-only BGP speaker for anycast services. One static binary, no dependencies.
+    license: BSD-3-Clause
+    section: net
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+    contents:
+      - src: packaging/sancak.service
+        dst: /usr/lib/systemd/system/sancak.service
+      - src: man/sancak.8
+        dst: /usr/share/man/man8/sancak.8
+      - src: LICENSE
+        dst: /usr/share/doc/sancak/copyright
+      - src: README.md
+        dst: /usr/share/doc/sancak/README.md
+      - src: CHANGELOG.md
+        dst: /usr/share/doc/sancak/CHANGELOG.md
+      - src: sancak.conf.example
+        dst: /usr/share/doc/sancak/examples/sancak.conf
+      - dst: /etc/sancak
+        type: dir
+        file_info:
+          mode: 0755
+    scripts:
+      postinstall: packaging/postinstall.sh
+      postremove: packaging/postremove.sh
+
+release:
+  # Releases are published from the GitHub web page; this replaces the
+  # empty notes there with the header below and attaches the files.
+  mode: replace
+  github:
+    owner: mhmtkcn
+    name: sancak
+  header: |
+    Sancak {{ .Version }}. See [CHANGELOG.md](https://github.com/mhmtkcn/sancak/blob/main/CHANGELOG.md) for what changed.
+
+    Install on Debian or Ubuntu with `sudo apt install ./sancak_{{ .Version }}_amd64.deb`, or on Fedora, RHEL and similar with `sudo dnf install ./sancak-{{ .Version }}-1.x86_64.rpm`. Then read `man sancak`.
+
+changelog:
+  disable: true

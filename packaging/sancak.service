@@ -1,0 +1,38 @@
+[Unit]
+Description=Sancak announce-only BGP speaker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# The configuration (which may hold BGP passwords) stays root-only; systemd
+# hands a private copy to the service.
+LoadCredential=sancak.conf:/etc/sancak/sancak.conf
+ExecStartPre=/usr/bin/sancak -check -config ${CREDENTIALS_DIRECTORY}/sancak.conf
+ExecStart=/usr/bin/sancak -config ${CREDENTIALS_DIRECTORY}/sancak.conf
+Restart=on-failure
+RestartSec=2
+# Allow for shutdown-delay before the sessions close.
+TimeoutStopSec=11min
+
+# Runs as a throwaway user with no capabilities at all. Sancak only makes
+# outgoing connections, so it needs no privileged port. For accept-default,
+# grant CAP_NET_ADMIN with a drop-in (see README).
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
