@@ -18,6 +18,7 @@ First public release.
 - Graceful restart (RFC 4724) as restarting speaker (SIGUSR2) and as helper for neighbors' default routes; End-of-RIB on every session
 - BFD (RFC 5880, 5881, 5883), single-hop and multihop, closing the BGP session with Cease 6/10 when it goes down
 - Default route from each neighbor (on by default, `accept-default no` to turn off): installed only with the neighbor as next hop, never over a route it did not create; ECMP across neighbors with `multipath yes`
+- Build provenance attestations for every release file, checkable with `gh attestation verify` (#1)
 - Systemd unit running as the `sancak` user with two capabilities, man page, and .deb and .rpm packages
 
 [1.0.0]: https://github.com/mhmtkcn/sancak/releases/tag/v1.0.0

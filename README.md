@@ -241,6 +241,12 @@ does not start the service. Write `/etc/sancak/sancak.conf`, then:
 
 The package creates the `sancak` user.
 
+Every file in a release comes with SLSA build provenance, signed by the
+GitHub Actions run that built it. To check a download really came from this
+repository's release workflow:
+
+    gh attestation verify sancak_1.0.0_amd64.deb --owner mhmtkcn
+
 ### From source
 
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o sancak .
