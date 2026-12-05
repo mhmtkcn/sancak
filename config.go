@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +44,23 @@ type neighbor struct {
 	bfdInterval time.Duration
 	bfdMult     uint8
 	bfdMultihop int // 0 decide, 1 yes, 2 no
+
+	// only lists the prefixes this neighbor gets, space-separated in
+	// canonical form; empty means all of them. A string keeps neighbor
+	// comparable, so reload can tell what changed.
+	only string
+}
+
+// onlySet turns the announce-only list into a set; nil means everything.
+func (n *neighbor) onlySet() map[netip.Prefix]bool {
+	if n.only == "" {
+		return nil
+	}
+	m := map[netip.Prefix]bool{}
+	for _, f := range strings.Fields(n.only) {
+		m[netip.MustParsePrefix(f)] = true
+	}
+	return m
 }
 
 // bfdIsMultihop says which kind of BFD session to run.
@@ -229,6 +247,21 @@ func parseConfig(data string) (*config, error) {
 			continue
 		}
 		switch {
+		case nb != nil && key == "announce-only":
+			if len(t) < 2 {
+				return nil, fail("announce-only takes one or more prefixes")
+			}
+			var ps []string
+			for _, tk := range t[1:] {
+				p, e := netip.ParsePrefix(tk.s)
+				if e != nil || p != p.Masked() {
+					return nil, fail("bad prefix %q in announce-only", tk.s)
+				}
+				ps = append(ps, p.String())
+			}
+			sort.Strings(ps)
+			nb.only = strings.Join(ps, " ")
+			continue
 		case nb != nil:
 			if err := args(1); err != nil {
 				return nil, err
@@ -509,8 +542,17 @@ func (c *config) validate() error {
 	case c.shutdownWait < 0 || c.shutdownWait > 10*time.Minute:
 		return errors.New("shutdown-delay must be between 0 and 10m")
 	}
+	known := map[netip.Prefix]bool{}
+	for _, a := range c.announces {
+		known[a.prefix] = true
+	}
 	for _, n := range c.neighbors {
 		where := "neighbor " + n.addr.String()
+		for p := range n.onlySet() {
+			if !known[p] {
+				return fmt.Errorf("%s: announce-only lists %s, which is not announced (no matching announce)", where, p)
+			}
+		}
 		switch {
 		case n.remoteAS == 0:
 			return fmt.Errorf("%s: remote-as is required", where)

@@ -121,6 +121,9 @@ type daemon struct {
 func (d *daemon) startSession(cfg *config, n *neighbor) {
 	s := &session{cfg: cfg, n: n, rt: d.rt, dm: d.dm, bfdHub: d.bfd, settled: d.an.settled,
 		kick: d.rt.subscribe(), stop: make(chan struct{}), done: make(chan struct{}), since: time.Now()}
+	only := n.onlySet()
+	s.only.Store(&only)
+	s.onlyStr = n.only
 	d.sessions[n.addr] = s
 	d.all[s] = true
 	go func() {
@@ -206,8 +209,22 @@ func (d *daemon) reload() {
 		switch n := want[addr]; {
 		case n == nil:
 			d.retire(s, 3, "neighbor removed from the configuration", cfg)
-		case *n != *s.n:
-			d.retire(s, 6, "neighbor configuration changed", cfg)
+		default:
+			// announce-only changes in place; anything else reconnects.
+			a, b := *n, *s.n
+			a.only, b.only = "", ""
+			if a != b {
+				d.retire(s, 6, "neighbor configuration changed", cfg)
+			} else if n.only != s.onlyStr {
+				only := n.onlySet()
+				s.only.Store(&only)
+				s.onlyStr = n.only
+				log.Printf("neighbor %s: announce-only changed; updating without a reset", s.n)
+				select {
+				case s.kick <- struct{}{}:
+				default:
+				}
+			}
 		}
 	}
 	for _, n := range cfg.neighbors {
@@ -387,6 +404,9 @@ func printCheck(cfg *config) {
 		}
 		if n.ttlSecurity {
 			extra += ", TTL security"
+		}
+		if n.only != "" {
+			extra += ", only " + n.only
 		}
 		if n.bfd {
 			kind := "single-hop"

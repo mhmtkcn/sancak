@@ -264,6 +264,11 @@ type session struct {
 	// graceful-shutdown community, ahead of closing the session.
 	draining atomic.Bool
 
+	// only is the neighbor's announce-only set (nil: everything). Reload
+	// swaps it without touching the session.
+	only    atomic.Pointer[map[netip.Prefix]bool]
+	onlyStr string // the list behind only; read and written under daemon.mu
+
 	defMu    sync.Mutex // serializes setDefault
 	staleDef bool       // default kept while the neighbor restarts (RFC 4724)
 	staleGen int
@@ -796,6 +801,15 @@ func (s *session) established(c *conn, raw net.Conn, localIP netip.Addr, po *pee
 
 	reconcile := func() error {
 		want := s.rt.snapshot()
+		if only := s.only.Load(); only != nil && *only != nil {
+			w := make(map[netip.Prefix]route, len(want))
+			for p, r := range want {
+				if (*only)[p] {
+					w[p] = r
+				}
+			}
+			want = w
+		}
 		if s.draining.Load() {
 			w := make(map[netip.Prefix]route, len(want))
 			for p, r := range want {

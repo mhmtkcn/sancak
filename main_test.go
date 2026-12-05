@@ -462,3 +462,27 @@ func TestAnnouncerReload(t *testing.T) {
 		t.Error("not settled")
 	}
 }
+
+func TestAnnounceOnly(t *testing.T) {
+	base := "local-as 64512\nrouter-id 192.0.2.1\nannounce 198.51.100.0/24\nannounce 2001:db8::/32\nannounce 203.0.113.0/24\n"
+	cfg, err := parseConfig(base + "neighbor 192.0.2.9 {\n remote-as 1\n announce-only 203.0.113.0/24 198.51.100.0/24\n}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := cfg.neighbors[0]
+	if n.only != "198.51.100.0/24 203.0.113.0/24" || len(n.onlySet()) != 2 {
+		t.Fatalf("only = %q", n.only)
+	}
+	for name, c := range map[string]string{
+		"unknown prefix": "neighbor 192.0.2.9 {\n remote-as 1\n announce-only 10.0.0.0/8\n}\n",
+		"host bits":      "neighbor 192.0.2.9 {\n remote-as 1\n announce-only 198.51.100.1/24\n}\n",
+		"empty":          "neighbor 192.0.2.9 {\n remote-as 1\n announce-only\n}\n",
+	} {
+		if _, err := parseConfig(base + c); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if cfg, _ := parseConfig(base + "neighbor 192.0.2.9 {\n remote-as 1\n}\n"); cfg.neighbors[0].onlySet() != nil {
+		t.Error("no announce-only should mean everything")
+	}
+}
