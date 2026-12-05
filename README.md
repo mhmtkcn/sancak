@@ -15,6 +15,12 @@ routing companion of [Ferman DNS](https://github.com/mhmtkcn/ferman-dns),
 [Peyk DNS](https://github.com/mhmtkcn/peyk-dns) and
 [Zamantp](https://github.com/mhmtkcn/zamantp).
 
+## Post-quantum status
+
+**Post-quantum ready with TCP-AO.** BGP session protection is shared-secret (TCP-AO with HMAC-SHA256 or AES-128-CMAC), with no public-key cryptography to break.
+
+Not post-quantum yet: Sessions still on TCP-MD5 are not recommended (MD5 is broken today, quantum or not); Sancak warns about each one. RPKI, the public-key part of routing security, is RSA and outside a BGP speaker. Release signatures and build provenance are not post-quantum yet (they use ECDSA through Sigstore); ML-DSA signing is planned.
+
 ## Why announce-only
 
 An anycast server does not need the internet's routing table. Traffic reaches

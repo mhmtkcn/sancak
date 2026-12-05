@@ -81,6 +81,10 @@ release:
     Sancak {{ .Version }}. See [CHANGELOG.md](https://github.com/mhmtkcn/sancak/blob/main/CHANGELOG.md) for what changed.
 
     Install on Debian or Ubuntu with `sudo apt install ./sancak_{{ .Version }}_amd64.deb`, or on Fedora, RHEL and similar with `sudo dnf install ./sancak-{{ .Version }}-1.x86_64.rpm`. Then read `man sancak`.
+  footer: |
+    **Post-quantum status: ready with TCP-AO.** BGP session protection is shared-secret (TCP-AO with HMAC-SHA256 or AES-128-CMAC), with no public-key cryptography to break.
+
+    Not post-quantum yet: Sessions still on TCP-MD5 are not recommended (MD5 is broken today, quantum or not); Sancak warns about each one. RPKI, the public-key part of routing security, is RSA and outside a BGP speaker. Release signatures and build provenance are not post-quantum yet (they use ECDSA through Sigstore); ML-DSA signing is planned.
 
 changelog:
   disable: true
