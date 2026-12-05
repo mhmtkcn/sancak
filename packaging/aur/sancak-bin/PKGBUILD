@@ -1,6 +1,6 @@
 # Maintainer: Mehmet Akcin <mhmtkcn at users dot noreply dot github dot com>
 pkgname=sancak-bin
-pkgver=1.2.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="Small announce-only BGP speaker for anycast services"
 arch=('x86_64' 'aarch64')
@@ -11,8 +11,8 @@ conflicts=('sancak')
 install=sancak.install
 source_x86_64=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/sancak_${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/sancak_${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('7d8a5b9a6bb19f9449f7fc99b260578ab24733d7733958b257e03ec8ac1505ec')
-sha256sums_aarch64=('e3307414da8000ee061a5423144c32784f696ce5755d00a0d56bac3ef0f723ff')
+sha256sums_x86_64=('de04f675bfddcaced186b3803b0d35f199bbfa4da541fe205f178eec097d0eac')
+sha256sums_aarch64=('85026f13cbc741ef3010580455a220bef311dc7163e1db7ff4dfcac41aea0ac6')
 
 package() {
   install -Dm755 sancak "$pkgdir/usr/bin/sancak"

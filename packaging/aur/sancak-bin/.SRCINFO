@@ -1,6 +1,6 @@
 pkgbase = sancak-bin
 	pkgdesc = Small announce-only BGP speaker for anycast services
-	pkgver = 1.2.0
+	pkgver = 1.3.0
 	pkgrel = 1
 	url = https://github.com/mhmtkcn/sancak
 	install = sancak.install
@@ -9,9 +9,9 @@ pkgbase = sancak-bin
 	license = BSD-3-Clause
 	provides = sancak
 	conflicts = sancak
-	source_x86_64 = sancak-bin-1.2.0-x86_64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.2.0/sancak_1.2.0_linux_amd64.tar.gz
-	sha256sums_x86_64 = 7d8a5b9a6bb19f9449f7fc99b260578ab24733d7733958b257e03ec8ac1505ec
-	source_aarch64 = sancak-bin-1.2.0-aarch64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.2.0/sancak_1.2.0_linux_arm64.tar.gz
-	sha256sums_aarch64 = e3307414da8000ee061a5423144c32784f696ce5755d00a0d56bac3ef0f723ff
+	source_x86_64 = sancak-bin-1.3.0-x86_64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.3.0/sancak_1.3.0_linux_amd64.tar.gz
+	sha256sums_x86_64 = de04f675bfddcaced186b3803b0d35f199bbfa4da541fe205f178eec097d0eac
+	source_aarch64 = sancak-bin-1.3.0-aarch64.tar.gz::https://github.com/mhmtkcn/sancak/releases/download/v1.3.0/sancak_1.3.0_linux_arm64.tar.gz
+	sha256sums_aarch64 = 85026f13cbc741ef3010580455a220bef311dc7163e1db7ff4dfcac41aea0ac6
 
 pkgname = sancak-bin
