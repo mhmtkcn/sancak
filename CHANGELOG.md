@@ -4,6 +4,15 @@ All notable changes to Sancak are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-12
+
+### Fixed
+- `0.0` in asdot notation is now refused as an AS number, the same way `0` already was. AS 0 is reserved and must never be used in a session (RFC 7607) (#5)
+
+### Changed
+- README: the standards Sancak implements, with links to each RFC
+- CI runs the tests with the race detector, and a release only builds after gofmt, vet and the tests pass
+
 ## [1.3.0] - 2026-12-05
 
 ### Added
