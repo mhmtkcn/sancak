@@ -147,6 +147,27 @@ If no neighbor uses it, you can also drop the capability:
 Remember to create ROAs (RPKI) for every prefix you announce, at your RIR.
 `rpki-cache` makes Sancak check them for you.
 
+## Standards and interoperability
+
+Sancak implements an announce-only subset of BGP, with optional BFD and
+origin validation. The following table maps implemented features to the
+relevant IETF specifications; it is not a claim of exhaustive conformance.
+
+| Area | IETF references | Sancak scope |
+|---|---|---|
+| BGP base and address families | [RFC 4271](https://www.rfc-editor.org/info/rfc4271), [RFC 4760](https://www.rfc-editor.org/info/rfc4760), [RFC 6793](https://www.rfc-editor.org/info/rfc6793) | BGP-4 sessions, IPv4/IPv6 unicast and four-octet AS numbers |
+| AS number notation | [RFC 5396](https://www.rfc-editor.org/info/rfc5396), [RFC 7607](https://www.rfc-editor.org/info/rfc7607) | Accepts asplain and legacy asdot operator notation; rejects AS 0 |
+| Attributes and refresh | [RFC 1997](https://www.rfc-editor.org/info/rfc1997), [RFC 8092](https://www.rfc-editor.org/info/rfc8092), [RFC 2918](https://www.rfc-editor.org/info/rfc2918) | Standard and large communities, route refresh |
+| Service continuity | [RFC 4724](https://www.rfc-editor.org/info/rfc4724), [RFC 8326](https://www.rfc-editor.org/info/rfc8326), [RFC 8203](https://www.rfc-editor.org/info/rfc8203) | Graceful restart, graceful shutdown and administrative notifications |
+| BFD | [RFC 5880](https://www.rfc-editor.org/info/rfc5880), [RFC 5881](https://www.rfc-editor.org/info/rfc5881), [RFC 5883](https://www.rfc-editor.org/info/rfc5883), [RFC 9384](https://www.rfc-editor.org/info/rfc9384) | Single-hop and multihop failure detection; BGP notification on session loss |
+| Session authentication | [RFC 5925](https://www.rfc-editor.org/info/rfc5925), [RFC 5926](https://www.rfc-editor.org/info/rfc5926), [RFC 5082](https://www.rfc-editor.org/info/rfc5082) | TCP-AO and GTSM; legacy TCP-MD5 ([RFC 2385](https://www.rfc-editor.org/info/rfc2385)) remains available |
+| Route origin validation | [RFC 6811](https://www.rfc-editor.org/info/rfc6811), [RFC 8481](https://www.rfc-editor.org/info/rfc8481), [RFC 8210](https://www.rfc-editor.org/info/rfc8210) | Origin checks for announced prefixes against an external RPKI cache |
+
+Kernel default-route management and service-health decisions are local
+implementation behavior, not BGP protocol requirements. The [Test](#test)
+section describes existing unit and interoperability checks. Consult the
+linked RFCs, their updates and errata when evaluating requirements.
+
 ## RPKI
 
 Networks that drop RPKI-invalid routes will not carry a prefix whose ROA

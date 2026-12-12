@@ -181,7 +181,7 @@ func parseASN(s string) (uint32, error) {
 	if hi, lo, ok := strings.Cut(s, "."); ok { // asdot notation
 		h, e1 := strconv.ParseUint(hi, 10, 16)
 		l, e2 := strconv.ParseUint(lo, 10, 16)
-		if e1 != nil || e2 != nil {
+		if e1 != nil || e2 != nil || (h == 0 && l == 0) {
 			return 0, fmt.Errorf("bad AS number %q", s)
 		}
 		return uint32(h<<16 | l), nil
