@@ -15,6 +15,11 @@ routing companion of [Ferman DNS](https://github.com/mhmtkcn/ferman-dns),
 [Peyk DNS](https://github.com/mhmtkcn/peyk-dns) and
 [Zamantp](https://github.com/mhmtkcn/zamantp).
 
+> **Before production use.** Use this software at your own risk. We
+> recommend testing each release in a staging environment that mirrors
+> production. In particular, verify that only intended prefixes are announced
+> and that failed health checks withdraw them.
+
 ## Post-quantum status
 
 **Post-quantum ready with TCP-AO.** BGP session protection is shared-secret (TCP-AO with HMAC-SHA256 or AES-128-CMAC), with no public-key cryptography to break.
