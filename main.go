@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/netip"
 	"os"
@@ -75,18 +76,35 @@ const (
 // ---------------------------------------------------------------- main
 
 func loadConfig(path string) (*config, error) {
-	data, err := os.ReadFile(path)
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("config must be a regular file")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 4<<20+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 4<<20 {
+		return nil, fmt.Errorf("configuration too large")
 	}
 	cfg, err := parseConfig(string(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	for _, n := range cfg.neighbors {
-		if n.password != "" {
-			if fi, err := os.Stat(path); err == nil && fi.Mode().Perm()&0o007 != 0 {
-				log.Printf("warning: %s contains BGP passwords and can be read by any user (chmod 640 it, owned by root:sancak)", path)
+		if n.password != "" || n.aoKey != "" {
+			owner, ok := st.Sys().(*syscall.Stat_t)
+			if !ok || (owner.Uid != 0 && owner.Uid != uint32(os.Geteuid())) || st.Mode().Perm()&0o137 != 0 {
+				return nil, fmt.Errorf("%s contains BGP authentication keys: require mode 0640 or stricter", path)
 			}
 			break
 		}
