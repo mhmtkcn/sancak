@@ -356,7 +356,7 @@ repository's release workflow:
     sudo install -d -o root -g sancak -m 750 /etc/sancak
     cp sancak.service /etc/systemd/system/
 
-Needs Go 1.25 or newer. Linux only.
+Needs Go 1.27.5 or newer. Linux only.
 
 ## Configuration
 
