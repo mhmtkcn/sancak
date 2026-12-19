@@ -435,3 +435,7 @@ byte by byte against the kernel's layout).
 BSD 3-Clause. See LICENSE.
 
 Configuration files containing TCP-MD5 or TCP-AO secrets must have mode 0640 or stricter; startup and reload refuse insecure file permissions. Restrict group membership to the service account.
+
+## Project information
+
+Project overview: [Sancak](https://mehmet.akcin.net/tools/sancak/), an open-source project by [Mehmet Akcin](https://mehmet.akcin.net/).
