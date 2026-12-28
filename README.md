@@ -392,8 +392,11 @@ a scripted cache, including one that only speaks RTR version 0.
 also installs real default routes, ECMP routes and the graceful-restart
 takeover in the kernel, and runs two BFD sessions against each other.
 
-When the kernel has IPv6, the lab also runs BIRD over an IPv6 session
-(TCP-MD5, multihop BFD); otherwise those checks are skipped.
+When the kernel has IPv6, the broader lab also runs BIRD over an IPv6 session
+(TCP-MD5, multihop BFD); otherwise those checks are skipped. CI additionally
+runs `tests/ipv6-bird.sh` against a real BIRD 2 daemon in a disposable Linux
+network namespace, requiring IPv6, checking the received next hop, freezing
+BIRD to verify BFD-triggered disconnect and verifying recovery.
 
 ### Outage drill
 
@@ -426,9 +429,8 @@ any session error, so a site that recovers sits idle for a minute or more.
 The drill sets `error wait time 1, 10`; consider the same on routers that
 peer with anycast sites.
 
-Not yet tested end to end: IPv6-transport sessions against a real router
-(the test machine's kernel has no IPv6), and TCP-AO (the test machine's kernel lacks it; the key structure is checked
-byte by byte against the kernel's layout).
+Not yet tested end to end: TCP-AO (the original test machine's kernel lacks it;
+the key structure is checked byte by byte against the kernel's layout).
 
 ## License
 
