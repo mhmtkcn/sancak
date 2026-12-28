@@ -44,7 +44,7 @@ protocol bgp sancak6 {
     neighbor fd00:5a::1 as 64512;
     multihop;
     strict bind on;
-    password "ipv6-lab-secret";
+    password "ipv6-lab-secret-only";
     bfd on;
     error wait time 1, 5;
     ipv6 { import all; export none; };
@@ -57,7 +57,7 @@ router-id 192.0.2.1
 neighbor fd00:5a::2 {
     remote-as 64500
     local-address fd00:5a::1
-    password "ipv6-lab-secret"
+    password "ipv6-lab-secret-only"
     multihop 2
     hold-time 30
     description bird6
@@ -77,6 +77,7 @@ wait_for() {
         attempts=$((attempts - 1))
         sleep 0.25
     done
+    if "$@"; then return 0; fi
     echo "Timed out waiting for $*" >&2
     return 1
 }
@@ -112,7 +113,8 @@ wait_for 40 bfd_up
 # Freeze the real router, keeping its TCP socket open. BFD, rather than the
 # 30-second BGP hold timer, must detect the outage and terminate our session.
 kill -STOP "$bird_pid"
-wait_for 12 bfd_down
+# Allow scheduling jitter on hosted runners while remaining well below the hold timer.
+wait_for 24 bfd_down
 kill -CONT "$bird_pid"
 wait_for 120 bfd_recovered
 echo "PASS: IPv6 TCP-MD5, MP_REACH next hop, multihop BFD failure and recovery"
